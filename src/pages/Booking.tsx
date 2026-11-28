@@ -78,6 +78,11 @@ import {
   BookingCapacityError,
 } from "../repositories/firebaseBookingRepository";
 import { MAX_BOOKABLE_DURATION_MINUTES } from "../lib/bookingCapacity";
+import {
+  adjacentBookingStage,
+  getBookingStages,
+  type BookingStage,
+} from "../lib/bookingFlow";
 import type {
   Booking,
   BookingDraft,
@@ -92,14 +97,6 @@ import type {
   SalonMonthAvailabilityDay,
 } from "../types";
 
-const steps = [
-  "Category",
-  "Service",
-  "Schedule",
-  "Details",
-  "Summary",
-  "Payment",
-] as const;
 const PHOTO_UPLOADS_ENABLED =
   import.meta.env.VITE_ENABLE_CLIENT_PHOTO_UPLOADS === "true";
 type LiveAvailabilityStatus = "idle" | "loading" | "ready" | "error";
@@ -229,28 +226,42 @@ function PolicyGate({
 
 function Stepper({
   step,
+  stages,
   onStep,
 }: {
   step: number;
+  stages: BookingStage[];
   onStep: (step: number) => void;
 }) {
+  const currentIndex = Math.max(
+    0,
+    stages.findIndex((stage) => stage.id === step),
+  );
   return (
     <div className="mb-8">
       <p className="mb-4 font-bold text-[var(--forest-950)] md:hidden">
-        Step {step + 1} of {steps.length} — {steps[step]}
+        Step {currentIndex + 1} of {stages.length} — {stages[currentIndex].label}
       </p>
-      <ol className="booking-stepper" aria-label="Booking progress">
-        {steps.map((label, index) => (
-          <li key={label}>
+      <ol
+        className="booking-stepper"
+        aria-label="Booking progress"
+        style={{
+          gridTemplateColumns: `repeat(${stages.length}, minmax(0, 1fr))`,
+        }}
+      >
+        {stages.map((stage, index) => (
+          <li key={stage.id}>
             <button
               type="button"
-              aria-current={step === index ? "step" : undefined}
-              aria-label={`Step ${index + 1}: ${label}`}
-              disabled={index > step}
-              onClick={() => index < step && onStep(index)}
+              aria-current={step === stage.id ? "step" : undefined}
+              aria-label={`Step ${index + 1}: ${stage.label}`}
+              disabled={index > currentIndex}
+              onClick={() => index < currentIndex && onStep(stage.id)}
             >
-              <span>{index < step ? <Check size={15} /> : index + 1}</span>
-              <strong>{label}</strong>
+              <span>
+                {index < currentIndex ? <Check size={15} /> : index + 1}
+              </span>
+              <strong>{stage.label}</strong>
             </button>
           </li>
         ))}
@@ -402,17 +413,13 @@ function ServiceStep({
   services,
   value,
   onChange,
-  extras,
-  selectedExtraIds,
-  onExtraToggle,
+  onContinue,
 }: {
   category?: ServiceCategory;
   services: Service[];
   value?: string;
   onChange: (service: Service) => void;
-  extras: ServiceExtra[];
-  selectedExtraIds: string[];
-  onExtraToggle: (id: string) => void;
+  onContinue: () => void;
 }) {
   const [details, setDetails] = useState<string>();
   const filtered = services
@@ -486,15 +493,26 @@ function ServiceStep({
                   <span>{formatDuration(service.duration)}</span>
                 </div>
               </button>
-              <button
-                type="button"
-                className="mt-4 text-sm font-bold text-[var(--forest-800)] underline underline-offset-4"
-                onClick={() =>
-                  setDetails(details === service.id ? undefined : service.id)
-                }
-              >
-                {details === service.id ? "Hide details" : "More details"}
-              </button>
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+                <button
+                  type="button"
+                  className="text-sm font-bold text-[var(--forest-800)] underline underline-offset-4"
+                  onClick={() =>
+                    setDetails(details === service.id ? undefined : service.id)
+                  }
+                >
+                  {details === service.id ? "Hide details" : "More details"}
+                </button>
+                {value === service.id && (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={onContinue}
+                  >
+                    Continue <ChevronRight size={17} />
+                  </button>
+                )}
+              </div>
               {details === service.id && (
                 <div className="mt-4 border-t border-[var(--line)] pt-4 text-sm leading-6 text-[var(--muted)]">
                   <p>{service.description}</p>
@@ -515,13 +533,6 @@ function ServiceStep({
           </Notice>
         )}
       </div>
-      {value && (
-        <ExtrasStep
-          available={extras}
-          selectedIds={selectedExtraIds}
-          onToggle={onExtraToggle}
-        />
-      )}
     </div>
   );
 }
@@ -537,18 +548,14 @@ function ExtrasStep({
 }) {
   return (
     <section
-      className="mt-8 border-t border-[var(--line)] pt-7"
       aria-labelledby="optional-extras-title"
     >
-      <h2
-        id="optional-extras-title"
-        className="subsection-title"
-      >
+      <h2 id="optional-extras-title" className="booking-title">
         Optional extras
       </h2>
       <p className="booking-copy">
-        Add any useful options while choosing your service. Each selection
-        updates the appointment time and price; you can continue without one.
+        Add any useful options for this service. Each selection updates the
+        appointment time and price; you can continue without one.
       </p>
       {available.length ? (
         <div className="mt-8 grid gap-4">
@@ -1547,6 +1554,7 @@ function DetailsStep({
 function SummaryStep({
   service,
   extras,
+  hasOptionalExtras,
   details,
   date,
   time,
@@ -1556,6 +1564,7 @@ function SummaryStep({
 }: {
   service: Service;
   extras: ServiceExtra[];
+  hasOptionalExtras: boolean;
   details: BookingFormData;
   date: string;
   time: string;
@@ -1573,19 +1582,19 @@ function SummaryStep({
     [
       "Care",
       `${service.category === "salon" ? "Salon" : "Trichology"} · ${service.name}`,
-      0,
+      1,
     ],
     [
       "Extras",
       extras.length ? extras.map((item) => item.name).join(", ") : "None",
-      1,
+      hasOptionalExtras ? 2 : 1,
     ],
     [
       "Schedule",
       `${format(parseISO(date), "EEEE, d MMMM yyyy")} · ${time}–${bookingEndTime(service, time, date, totals.totalDuration)}`,
-      2,
+      3,
     ],
-    ["Guest", `${details.fullName} · ${details.email} · ${details.phone}`, 3],
+    ["Guest", `${details.fullName} · ${details.email} · ${details.phone}`, 4],
   ] as const;
   return (
     <div>
@@ -1890,6 +1899,8 @@ export default function BookingPage() {
       ? (search.get("category") as ServiceCategory)
       : undefined;
   const appliedDeepLink = useRef("");
+  const stageContentRef = useRef<HTMLElement>(null);
+  const previousStepRef = useRef(draft.step);
   const activePolicyVersion = policiesCatalog.length
     ? policyBundleVersion(policiesCatalog)
     : "";
@@ -1899,6 +1910,8 @@ export default function BookingPage() {
   const availableExtras = service
     ? compatibleExtras(service.id, extrasCatalog)
     : [];
+  const hasOptionalExtras = availableExtras.length > 0;
+  const stages = getBookingStages(hasOptionalExtras);
   const selectedExtras = extrasCatalog.filter((extra) =>
     draft.extraIds.includes(extra.id),
   );
@@ -2021,6 +2034,29 @@ export default function BookingPage() {
       active = false;
     };
   }, [availabilityAttempt, draft.date, draft.extraIds, service]);
+  useEffect(() => {
+    if (
+      configurationState === "ready" &&
+      draft.step === 2 &&
+      service &&
+      !hasOptionalExtras
+    )
+      updateDraft({ step: 3, extraIds: [] });
+  }, [configurationState, draft.step, hasOptionalExtras, service]);
+  useEffect(() => {
+    if (previousStepRef.current === draft.step) return;
+    previousStepRef.current = draft.step;
+    const frame = window.requestAnimationFrame(() => {
+      const reducedMotion = window.matchMedia(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+      stageContentRef.current?.scrollIntoView?.({
+        behavior: reducedMotion ? "auto" : "smooth",
+        block: "start",
+      });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [draft.step]);
 
   if (configurationState === "loading")
     return (
@@ -2131,7 +2167,7 @@ export default function BookingPage() {
       return "Choose Salon or Trichology to continue.";
     if (draft.step === 1 && !service)
       return "Choose one main service to continue.";
-    if (draft.step === 2 && (!draft.date || !draft.time))
+    if (draft.step === 3 && (!draft.date || !draft.time))
       return "Choose an available date and start time.";
     if (
       service &&
@@ -2140,7 +2176,7 @@ export default function BookingPage() {
         MAX_BOOKABLE_DURATION_MINUTES
     )
       return "This service and extras exceed the four-hour online booking limit. Contact the clinic for help.";
-    if (draft.step === 3) {
+    if (draft.step === 4) {
       const parsed = bookingSchema.safeParse(details);
       if (!parsed.success) return parsed.error.issues[0].message;
       if (photo && (photo.error || !photo.consent))
@@ -2154,7 +2190,7 @@ export default function BookingPage() {
     const message = validateStep();
     setValidation(message);
     if (message) return;
-    if (draft.step === 2 && service && draft.date && draft.time) {
+    if (draft.step === 3 && service && draft.date && draft.time) {
       const duration =
         service.duration +
         selectedExtras.reduce((sum, extra) => sum + extra.duration, 0);
@@ -2181,10 +2217,16 @@ export default function BookingPage() {
         updateDraft({ time: "" });
         return;
       }
-      updateDraft({ step: 3 });
+      updateDraft({ step: 4 });
       return;
     }
-    updateDraft({ step: Math.min(5, draft.step + 1) });
+    updateDraft({
+      step: adjacentBookingStage(
+        draft.step,
+        "next",
+        hasOptionalExtras,
+      ),
+    });
   }
 
   async function completeBooking() {
@@ -2200,7 +2242,7 @@ export default function BookingPage() {
     const parsed = bookingSchema.safeParse(details);
     if (!parsed.success) {
       setValidation(parsed.error.issues[0].message);
-      updateDraft({ step: 3 });
+      updateDraft({ step: 4 });
       return;
     }
     setSubmittingBooking(true);
@@ -2261,7 +2303,7 @@ export default function BookingPage() {
         ["SESSION_FULL", "SLOT_UNAVAILABLE", "BLOCKED"].includes(error.code)
       ) {
         setValidation(error.message);
-        updateDraft({ step: 2, time: "" });
+        updateDraft({ step: 3, time: "" });
         setAvailabilityAttempt((current) => current + 1);
       } else {
         setValidation(
@@ -2305,11 +2347,11 @@ export default function BookingPage() {
   }
 
   const canContinue =
-    draft.step < 5 &&
+    draft.step < 6 &&
     !validateStep() &&
     !(
       firebaseEnabled &&
-      draft.step === 2 &&
+      draft.step === 3 &&
       liveAvailabilityStatus !== "ready"
     );
   return (
@@ -2332,6 +2374,7 @@ export default function BookingPage() {
         <div className="container-shell">
           <Stepper
             step={draft.step}
+            stages={stages}
             onStep={(step) => {
               setValidation("");
               updateDraft({ step });
@@ -2360,7 +2403,11 @@ export default function BookingPage() {
             mode={paymentMode}
           />
           <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
-            <main className="surface min-w-0 p-5 md:p-8" aria-live="polite">
+            <main
+              ref={stageContentRef}
+              className="surface min-w-0 scroll-mt-24 p-5 md:p-8"
+              aria-live="polite"
+            >
               {loading ? (
                 <div role="status" className="grid gap-4">
                   <div className="h-10 animate-pulse rounded bg-[var(--forest-100)]" />
@@ -2384,12 +2431,17 @@ export default function BookingPage() {
                       services={services}
                       value={draft.serviceId}
                       onChange={changeService}
-                      extras={availableExtras}
-                      selectedExtraIds={draft.extraIds}
-                      onExtraToggle={toggleExtra}
+                      onContinue={next}
                     />
                   )}
-                  {draft.step === 2 && service && (
+                  {draft.step === 2 && service && hasOptionalExtras && (
+                    <ExtrasStep
+                      available={availableExtras}
+                      selectedIds={draft.extraIds}
+                      onToggle={toggleExtra}
+                    />
+                  )}
+                  {draft.step === 3 && service && (
                     <ScheduleStep
                       service={service}
                       extras={selectedExtras}
@@ -2423,7 +2475,7 @@ export default function BookingPage() {
                       onTime={(time) => updateDraft({ time })}
                     />
                   )}
-                  {draft.step === 3 && service && (
+                  {draft.step === 4 && service && (
                     <DetailsStep
                       service={service}
                       questions={questionsCatalog}
@@ -2443,10 +2495,11 @@ export default function BookingPage() {
                       onPhoto={setPhoto}
                     />
                   )}
-                  {draft.step === 4 && service && draft.date && draft.time && (
+                  {draft.step === 5 && service && draft.date && draft.time && (
                     <SummaryStep
                       service={service}
                       extras={selectedExtras}
+                      hasOptionalExtras={hasOptionalExtras}
                       details={details}
                       date={draft.date}
                       time={draft.time}
@@ -2455,7 +2508,7 @@ export default function BookingPage() {
                       edit={(step) => updateDraft({ step })}
                     />
                   )}
-                  {draft.step === 5 && service && (
+                  {draft.step === 6 && service && (
                     <PaymentStep
                       service={service}
                       extras={selectedExtras}
@@ -2476,12 +2529,12 @@ export default function BookingPage() {
                       }
                     />
                   )}
-                  {validation && draft.step !== 5 && (
+                  {validation && draft.step !== 6 && (
                     <div className="mt-6">
                       <Notice tone="error">{validation}</Notice>
                     </div>
                   )}
-                  {draft.step < 5 && (
+                  {draft.step < 6 && (
                     <div className="no-print mt-9 flex items-center justify-between border-t border-[var(--line)] pt-6">
                       {draft.step > 0 ? (
                         <button
@@ -2489,7 +2542,13 @@ export default function BookingPage() {
                           className="btn btn-quiet"
                           onClick={() => {
                             setValidation("");
-                            updateDraft({ step: draft.step - 1 });
+                            updateDraft({
+                              step: adjacentBookingStage(
+                                draft.step,
+                                "previous",
+                                hasOptionalExtras,
+                              ),
+                            });
                           }}
                         >
                           <ChevronLeft size={17} />
@@ -2498,14 +2557,14 @@ export default function BookingPage() {
                       ) : (
                         <span />
                       )}
-                      {draft.step < 5 && (
+                      {draft.step < 6 && (
                         <button
                           type="button"
                           className="btn btn-primary"
                           disabled={!canContinue}
                           onClick={next}
                         >
-                          {draft.step === 4
+                          {draft.step === 5
                             ? "Continue to payment"
                             : "Continue"}
                           <ChevronRight size={17} />

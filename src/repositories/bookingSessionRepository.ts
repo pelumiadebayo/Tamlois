@@ -3,10 +3,14 @@ import type { BookingDraft } from "../types";
 
 const DRAFT_KEY = "tamlois-booking-draft-v2";
 const DRAFT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-const BOOKING_FLOW_VERSION = 4;
+const BOOKING_FLOW_VERSION = 5;
 
-const migrateLegacyStep = (step: number) =>
-  [0, 1, 1, 2, 3, 4, 5][Math.max(0, Math.min(6, step))] ?? 0;
+const migrateLegacyStep = (step: number, flowVersion?: number) => {
+  const boundedStep = Math.max(0, Math.min(6, step));
+  if (flowVersion === 4)
+    return [0, 1, 3, 4, 5, 6][Math.min(5, boundedStep)] ?? 0;
+  return boundedStep;
+};
 
 const newDraft = (): BookingDraft => ({
   sessionId: crypto.randomUUID(),
@@ -51,7 +55,7 @@ export const bookingDraftRepository = {
         bookingReference:
           parsed.bookingReference || generateBookingReference(),
         flowVersion: BOOKING_FLOW_VERSION,
-        step: migrateLegacyStep(parsed.step),
+        step: migrateLegacyStep(parsed.step, parsed.flowVersion),
       };
       sessionStorage.setItem(DRAFT_KEY, JSON.stringify(migrated));
       return migrated;

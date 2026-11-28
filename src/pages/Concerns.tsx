@@ -176,7 +176,7 @@ export function ConcernDetailPage() {
             <p className="lede">{concern.assessment}</p>
           </div>
           <aside className="rounded-[14px] bg-white p-6">
-            <h3 className="subsection-title">When to seek medical care</h3>
+            <h3 className="subsection-title">When to seek trichology care</h3>
             <p className="mt-3 text-sm leading-6 text-[var(--muted)]">
               {concern.doctorNote}
             </p>
