@@ -219,7 +219,7 @@ export default function Home() {
                 Paystack Storefront.
               </p>
             </div>
-            <a href={commerceConfig.storefrontUrl || "/shop"} target="_blank" rel="noopener noreferrer" className="commerce-link inline-flex min-h-11 items-center gap-2 font-bold">Shop all products <ArrowRight size={18} /></a>
+            <a href={commerceConfig.storefrontUrl || "https://app.invenie.com/store/tamlois"} target="_blank" rel="noopener noreferrer" className="commerce-link inline-flex min-h-11 items-center gap-2 font-bold">Shop all products <ArrowRight size={18} /></a>
           </div>
           {productState === "loading" && <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-label="Loading featured products">{[1, 2, 3].map((item) => <div key={item} className="aspect-[4/5] animate-pulse rounded-[14px] bg-[var(--forest-100)]" />)}</div>}
           {productState === "error" && <div className="surface mt-8 p-6" role="alert"><p>Products could not be loaded right now.</p><button className="btn btn-secondary mt-4" onClick={() => void retryProducts()}>Retry</button></div>}

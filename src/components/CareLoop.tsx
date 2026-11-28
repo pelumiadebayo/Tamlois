@@ -389,7 +389,7 @@ export function CareLoop({
       <nav className="sr-only" aria-label="All Tamlois offerings">
         <Link to="/services?category=trichology">Trichology Services</Link>
         <Link to="/services?category=salon">Salon Services</Link>
-        <Link to="/shop">Shop</Link>
+        <Link to="https://app.invenie.com/store/tamlois">Shop</Link>
         <Link to="/gallery">Gallery</Link>
       </nav>
     </section>

@@ -82,7 +82,7 @@ export const homeOfferings: HomeOffering[] = [
     title: "Shop our Hair and Scalp Care Products",
     description:
       "Visit the official Tamlois Storefront for current hair and scalp-care products that support consistent routines at home.",
-    primaryCta: { label: "Shop hair and scalp care", href: "/shop" },
+    primaryCta: { label: "Shop hair and scalp care", href: "https://app.invenie.com/store/tamlois" },
     image: {
       src: "https://images.pexels.com/photos/30595022/pexels-photo-30595022.jpeg?auto=compress&cs=tinysrgb&w=1400",
       alt: "Refined hair-care product arrangement, licensed placeholder",

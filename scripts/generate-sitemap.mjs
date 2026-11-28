@@ -14,7 +14,7 @@ const routes = [
   "/concerns",
   "/services",
   "/packages",
-  "/shop",
+  "https://app.invenie.com/store/tamlois",
   "/booking",
   "/gallery",
   "/results",

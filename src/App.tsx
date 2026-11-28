@@ -106,7 +106,7 @@ export default function App() {
           <Route path="/services" element={<ServicesPage />} />
           <Route path="/services/:slug" element={<ServiceDetailPage />} />
           <Route path="/packages" element={<PackagesPage />} />
-          <Route path="/shop" element={<ShopPage />} />
+          <Route path="https://app.invenie.com/store/tamlois" element={<ShopPage />} />
           <Route path="/booking" element={<BookingPage />} />
           <Route
             path="/booking/confirmation"
