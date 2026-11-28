@@ -17,7 +17,7 @@ const links = [
   ["/concerns", "Hair & Scalp Concerns"],
   ["/about", "About"],
   ["/gallery", "Gallery"],
-  ["/shop", "Shop"],
+  ["https://app.invenie.com/store/tamlois", "Shop"],
   ["/contact", "Contact"],
 ];
 
@@ -75,7 +75,7 @@ export function Layout() {
                 key={to}
                 to={to}
                 onClick={() => {
-                  if (to === "/shop")
+                  if (to === "https://app.invenie.com/store/tamlois")
                     analytics.track(
                       "navigation_storefront_clicked",
                       storefrontAnalyticsProperties("site", "desktop-navigation"),
@@ -125,7 +125,7 @@ export function Layout() {
                 key={to}
                 to={to}
                 onClick={() => {
-                  if (to === "/shop")
+                  if (to === "https://app.invenie.com/store/tamlois")
                     analytics.track(
                       "navigation_storefront_clicked",
                       storefrontAnalyticsProperties("site", "mobile-navigation"),
