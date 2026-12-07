@@ -1,25 +1,25 @@
 import { expect, test } from "@playwright/test";
 
-const storefrontUrl = "https://paystack.shop/tamls";
-const importedUrl = "https://paystack.shop/tamls?product=e2e-product";
+const invenieStorefrontUrl = "https://app.invenie.com/store/tamlois";
+const importedUrl = "https://paystack.shop/demo?product=e2e-product";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/#/");
   await page.evaluate(() => localStorage.removeItem("tamlois-products-demo-v1"));
 });
 
-test("public shop renders products, filters them and uses safe Paystack checkout", async ({ page }) => {
+test("public shop renders products, filters them and uses the Invenie Storefront", async ({ page }) => {
   await page.goto("/#/shop");
   await expect(page.getByRole("heading", { name: "Care that continues at home" })).toBeVisible();
   await expect(page.getByText("Botanical scalp oil")).toBeVisible();
   await page.getByPlaceholder("Search products").fill("moisturising");
   await expect(page.getByText("Moisturising hair mist")).toBeVisible();
   await expect(page.getByText("Botanical scalp oil")).toHaveCount(0);
-  const shopAll = page.getByRole("link", { name: /Shop all on Paystack.*new tab/i });
-  await expect(shopAll).toHaveAttribute("href", storefrontUrl);
+  const shopAll = page.getByRole("link", { name: /Shop all on Invenie.*new tab/i });
+  await expect(shopAll).toHaveAttribute("href", invenieStorefrontUrl);
   await expect(shopAll).toHaveAttribute("rel", "noopener noreferrer");
-  const buy = page.getByRole("link", { name: /Buy Moisturising hair mist on Paystack/i });
-  await expect(buy).toHaveAttribute("href", /paystack[.]shop\/tamls[?]product=moisturising-hair-mist/);
+  const buy = page.getByRole("link", { name: /Shop Moisturising hair mist on Invenie/i });
+  await expect(buy).toHaveAttribute("href", invenieStorefrontUrl);
 });
 
 test("owner imports, previews, publishes and preserves an override through sync", async ({ page }) => {
@@ -41,7 +41,7 @@ test("owner imports, previews, publishes and preserves an override through sync"
   await expect(page.getByRole("row").filter({ hasText: "E2E scalp treatment" })).toBeVisible();
   await page.goto("/#/");
   await expect(page.getByText("E2E scalp treatment")).toBeVisible();
-  await expect(page.getByRole("link", { name: /Buy E2E scalp treatment on Paystack/i })).toHaveAttribute("href", importedUrl);
+  await expect(page.getByRole("link", { name: /Shop E2E scalp treatment on Invenie/i })).toHaveAttribute("href", invenieStorefrontUrl);
 });
 
 test("invalid product links are rejected and hidden products leave public pages", async ({ page }) => {

@@ -33,7 +33,7 @@ describe("Paystack commerce normalization", () => {
     expect(isAuthorizedProductAdmin("owner", "owner")).toBe(true);
   });
   it("validates and extracts Tamlois Storefront product links", () => {
-    expect(parsePaystackProductUrl("https://paystack.shop/tamls?product=botanical-scalp-oil-demo", "tamls")).toEqual({ storefrontSlug: "tamls", productSlug: "botanical-scalp-oil-demo" });
+    expect(parsePaystackProductUrl("https://paystack.shop/demo?product=botanical-scalp-oil-demo", "demo")).toEqual({ storefrontSlug: "demo", productSlug: "botanical-scalp-oil-demo" });
     expect(() => parsePaystackProductUrl("https://example.com/tamls?product=x", "tamls")).toThrow(PaystackCommerceError);
     expect(() => parsePaystackProductUrl("https://paystack.shop/not-tamlois?product=x", "tamls")).toThrow(/Only products/);
   });
@@ -43,7 +43,7 @@ describe("Paystack commerce normalization", () => {
       paystackProductId: "41", paystackProductCode: "PROD_demo",
       sourceName: "Botanical scalp oil", sourcePrice: 12500,
       currency: "NGN", sourceQuantity: 3, sourceAvailable: true,
-      paystackProductUrl: "https://paystack.shop/tamls?product=botanical-scalp-oil-demo",
+      paystackProductUrl: "https://paystack.shop/demo?product=botanical-scalp-oil-demo",
     });
   });
 
@@ -70,7 +70,7 @@ describe("Paystack commerce normalization", () => {
   it("retries transient Paystack failures and never reaches cache writes", async () => {
     const fetcher = vi.fn(async () => new Response(JSON.stringify({ status: false, message: "temporary", data: [] }), { status: 503, headers: { "Content-Type": "application/json" } }));
     const service = new PaystackCommerceService({} as Firestore, "sk_test_not_real", "tamls", fetcher as typeof fetch);
-    await expect(service.importProduct("https://paystack.shop/tamls?product=one")).rejects.toThrow(/could not complete/);
+    await expect(service.importProduct("https://paystack.shop/demo?product=one")).rejects.toThrow(/could not complete/);
     expect(fetcher).toHaveBeenCalledTimes(3);
   });
 });

@@ -1,6 +1,6 @@
 # Paystack Storefront product integration
 
-The official Tamlois retail shop is `https://paystack.shop/tamls`. Paystack is the source of truth for product identity, primary name/description, price, currency, availability and checkout. Firestore is a safe display cache; it is not a second stock or pricing system.
+The official public Tamlois retail shop is the [Invenie Storefront](https://app.invenie.com/store/tamlois). The existing Paystack integration remains the source of the synchronized product cache until it is retired or replaced; public website shopping actions open Invenie instead of the legacy Paystack Storefront. Firestore is a safe display cache, not a second stock or pricing system.
 
 Reference: [Paystack Storefront API](https://paystack.com/docs/api/storefront/) and [Paystack Product API](https://paystack.com/docs/api/product/).
 
@@ -10,7 +10,7 @@ The website needs only browser-safe values:
 
 ```dotenv
 VITE_COMMERCE_PROVIDER=paystack
-VITE_PAYSTACK_STOREFRONT_URL=https://paystack.shop/tamls
+VITE_INVENIE_STOREFRONT_URL=https://app.invenie.com/store/tamlois
 ```
 
 Store the secret in Firebase Secret Manager, never `.env`, a `VITE_*` variable, Firestore or GitHub Pages output:
@@ -35,7 +35,7 @@ Firebase Functions require a billing-enabled project even when usage remains wit
 
 The sync paginates the official Storefront endpoint, resolves full Product records, updates Paystack-controlled fields, preserves Tamlois overrides and marks missing items `missing-from-paystack`. It never automatically deletes cached products. An expiring Firestore lock prevents overlapping full syncs. A failed sync leaves last-known-good public records intact.
 
-To import one item, choose **Import product** and paste an HTTPS URL shaped like `https://paystack.shop/tamls?product=product-slug`. Links from other hosts or Storefronts are rejected. The Function confirms the item is attached to the configured Storefront and uses its deterministic Paystack ID as duplicate protection. Imported items remain hidden until reviewed.
+To import one item into the existing Paystack-backed cache, choose **Import product** and paste its Paystack product URL. Links from other hosts or Storefronts are rejected. The Function confirms the item is attached to the configured Paystack Storefront and uses its deterministic Paystack ID as duplicate protection. Imported items remain hidden until reviewed. Public product cards still send visitors to the configured Invenie Storefront.
 
 ## Field ownership
 
@@ -43,7 +43,7 @@ Edit in Paystack: primary name and description, price, currency, active/stock st
 
 Edit in Tamlois Admin: visible, featured, display order, website category, display-title override, short-summary override, display-image URL and alt text. Resetting overrides returns title, description and image selection to Paystack-derived values.
 
-Public pages read only `productsCache` documents where `visible == true`. Homepage additionally selects `featured == true`; `/shop` supports search, category and featured filters. Checkout always opens the cached Paystack product URL in a new tab. There is no local retail cart or order-management system.
+Public pages read only `productsCache` documents where `visible == true`. Homepage additionally selects `featured == true`; `/shop` supports search, category and featured filters. Shopping actions open the configured Invenie Storefront in a new tab. There is no local retail cart or order-management system.
 
 ## Image behavior
 

@@ -41,8 +41,7 @@ const demoProducts: TamloisProduct[] = legacyProducts.map((product, index) => ({
   paystackProductId: `demo-${index + 1}`,
   paystackProductCode: `DEMO_${index + 1}`,
   paystackStorefrontSlug: "tamls",
-  paystackProductUrl:
-    commerceConfig.knownProductUrls[product.id] ?? commerceConfig.storefrontUrl!,
+  paystackProductUrl: `https://paystack.shop/demo?product=${product.id}`,
   sourceName: product.title,
   sourceDescription: product.summary,
   sourcePrice: product.price,

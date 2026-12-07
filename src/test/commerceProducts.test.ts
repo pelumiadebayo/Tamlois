@@ -5,14 +5,14 @@ import { MockCommerceProvider, PaystackCommerceProvider } from "../commerce/prov
 
 const product = (overrides: Partial<TamloisProduct> = {}): TamloisProduct => ({
   id: "one", paystackProductId: "1", paystackProductCode: "PROD_1", paystackStorefrontSlug: "tamls",
-  paystackProductUrl: "https://paystack.shop/tamls?product=one", sourceName: "One", sourceDescription: "One product",
+  paystackProductUrl: "https://paystack.shop/demo?product=one", sourceName: "One", sourceDescription: "One product",
   sourcePrice: 1000, currency: "NGN", sourceAvailable: true, imageAlt: "One", category: "Care", featured: true,
   visible: true, displayOrder: 1, syncStatus: "synced", createdAt: "2026-09-01", updatedAt: "2026-09-01", ...overrides,
 });
 
 describe("commerce product helpers", () => {
   it("validates supported Paystack URLs", () => {
-    expect(parsePaystackProductUrl("https://paystack.shop/tamls?product=one")).toMatchObject({ storefrontSlug: "tamls", productSlug: "one" });
+    expect(parsePaystackProductUrl("https://paystack.shop/demo?product=one")).toMatchObject({ storefrontSlug: "demo", productSlug: "one" });
     expect(parsePaystackProductUrl("https://paystack.com/buy/one")).toBeNull();
   });
   it("filters visibility and featured state then orders products", () => {

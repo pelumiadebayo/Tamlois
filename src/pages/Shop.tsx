@@ -8,9 +8,9 @@ import { useProducts } from "../hooks/useProducts";
 import { productTitle, publicProducts } from "../commerce/products";
 
 const storefrontBenefits = [
-  "Current Paystack-synchronized prices and availability",
+  "Current Tamlois product selection and availability",
   "Tamlois-selected products and care categories",
-  "Secure checkout completed through Paystack Storefront",
+  "Checkout completed through the Invenie Storefront",
 ];
 
 export function ProductLoadState({
@@ -88,7 +88,7 @@ export default function ShopPage() {
     <>
       <SEO
         title="Hair & Scalp Care Products"
-        description="Explore Tamlois hair and scalp-care products and complete secure checkout through Paystack."
+        description="Explore Tamlois hair and scalp-care products and shop through the official Invenie Storefront."
       />
       <section className="section-product section-space">
         <div className="container-shell grid gap-9 lg:grid-cols-[.78fr_1.22fr] lg:gap-14">
@@ -104,7 +104,7 @@ export default function ShopPage() {
             </h1>
             <p className="lede mt-4">
               Browse the Tamlois collection here, then complete your purchase
-              securely on Paystack.
+              on the official Invenie Storefront.
             </p>
           </div>
           <div className="border-t border-[var(--line)]">
@@ -122,7 +122,7 @@ export default function ShopPage() {
               ))}
             </ul>
             <StorefrontLink
-              label="Shop all on Paystack"
+              label="Shop all on Invenie"
               sourcePage="shop"
               sourceSection="intro"
               className="btn btn-commerce mt-6"
@@ -184,11 +184,11 @@ export default function ShopPage() {
               text={
                 ordered.length
                   ? "Try a different search or filter."
-                  : "Visit the official Paystack Storefront for current Tamlois products."
+                  : "Visit the official Invenie Storefront for current Tamlois products."
               }
               action={
                 <StorefrontLink
-                  label="Open Paystack Storefront"
+                  label="Open Invenie Storefront"
                   sourcePage="shop"
                   sourceSection="empty"
                 />

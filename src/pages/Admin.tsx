@@ -2208,19 +2208,19 @@ export function AdminSettingsPage() {
         <div className="grid gap-6 lg:grid-cols-[1fr_auto] lg:items-end">
           <div>
             <h2 id="retail-storefront-title" className="font-bold text-[var(--forest-950)]">
-              Paystack Storefront
+              Invenie Storefront
             </h2>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--muted)]">
-              Paystack remains the source of truth for product details, prices
-              and stock. Use the Products page to synchronize the safe website
-              cache and manage Tamlois presentation settings.
+              This is the official public Tamlois shop. Product synchronization
+              and website presentation settings remain available on the Products
+              page.
             </p>
             <p className="mt-4 break-all text-xs font-semibold text-[var(--forest-700)]">
               {commerceConfig.storefrontUrl || "Storefront URL is not configured correctly."}
             </p>
           </div>
           <StorefrontLink
-            label="Open Paystack Storefront"
+            label="Open Invenie Storefront"
             sourcePage="admin-settings"
             sourceSection="retail-storefront"
             className="btn btn-secondary"
@@ -2611,7 +2611,7 @@ export function AdminSettingsPage() {
       <div className="mt-7 rounded-[14px] bg-[#fff0df] p-5 text-sm leading-6 text-[#713f1b]">
         <strong>Launch checklist:</strong> Firebase, owner account, App Check,
         contact information, policies, payment verification, email delivery,
-        Paystack Storefront link verification and analytics remain manual
+        Invenie Storefront link verification and analytics remain manual
         configuration items.
       </div>
     </>

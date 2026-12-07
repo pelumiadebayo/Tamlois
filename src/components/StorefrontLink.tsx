@@ -51,7 +51,7 @@ export function StorefrontLink({
       target="_blank"
       rel="noopener noreferrer"
       className={className}
-      aria-label={`${label} — opens the official Paystack Storefront in a new tab`}
+      aria-label={`${label} — opens the official Invenie Storefront in a new tab`}
       onClick={trackClick}
     >
       {label}

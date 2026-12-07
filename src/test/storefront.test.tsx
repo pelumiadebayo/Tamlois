@@ -3,46 +3,31 @@ import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StorefrontLink } from "../components/StorefrontLink";
 import {
-  DEFAULT_PAYSTACK_STOREFRONT_URL,
-  FEATURED_PRODUCT_STOREFRONT_URL,
-  MOISTURISING_HAIR_MIST_STOREFRONT_URL,
-  SCALP_CLEANSING_TREATMENT_STOREFRONT_URL,
+  DEFAULT_INVENIE_STOREFRONT_URL,
   resolveStorefrontUrl,
 } from "../config/commerce";
 import { analytics } from "../lib/analytics";
 
-describe("Paystack Storefront configuration", () => {
+describe("Invenie Storefront configuration", () => {
   beforeEach(() => sessionStorage.clear());
 
   it("uses the supplied Storefront as the safe default", () => {
-    expect(DEFAULT_PAYSTACK_STOREFRONT_URL).toBe("https://paystack.shop/tamls");
-    expect(resolveStorefrontUrl()).toBe("https://paystack.shop/tamls");
-    expect(resolveStorefrontUrl(" https://paystack.shop/tamls/ ")).toBe(
-      "https://paystack.shop/tamls",
+    expect(DEFAULT_INVENIE_STOREFRONT_URL).toBe(
+      "https://app.invenie.com/store/tamlois",
     );
-    expect(FEATURED_PRODUCT_STOREFRONT_URL).toBe(
-      "https://paystack.shop/tamls?product=botanical-scalp-oil-hkxrdj",
-    );
-    expect(resolveStorefrontUrl(FEATURED_PRODUCT_STOREFRONT_URL)).toBe(
-      FEATURED_PRODUCT_STOREFRONT_URL,
-    );
-    expect(MOISTURISING_HAIR_MIST_STOREFRONT_URL).toBe(
-      "https://paystack.shop/tamls?product=moisturising-hair-mist-qfygyk",
-    );
-    expect(resolveStorefrontUrl(MOISTURISING_HAIR_MIST_STOREFRONT_URL)).toBe(
-      MOISTURISING_HAIR_MIST_STOREFRONT_URL,
-    );
-    expect(SCALP_CLEANSING_TREATMENT_STOREFRONT_URL).toBe(
-      "https://paystack.shop/tamls?product=scalp-cleansing-treatment-mhxror",
+    expect(resolveStorefrontUrl()).toBe(
+      "https://app.invenie.com/store/tamlois",
     );
     expect(
-      resolveStorefrontUrl(SCALP_CLEANSING_TREATMENT_STOREFRONT_URL),
-    ).toBe(SCALP_CLEANSING_TREATMENT_STOREFRONT_URL);
+      resolveStorefrontUrl(" https://app.invenie.com/store/tamlois/ "),
+    ).toBe("https://app.invenie.com/store/tamlois");
   });
 
-  it("rejects malformed, non-HTTPS and non-Paystack Storefront URLs", () => {
+  it("rejects malformed, non-HTTPS and non-Invenie Storefront URLs", () => {
     expect(resolveStorefrontUrl("not a URL")).toBeNull();
-    expect(resolveStorefrontUrl("http://paystack.shop/tamls")).toBeNull();
+    expect(
+      resolveStorefrontUrl("http://app.invenie.com/store/tamlois"),
+    ).toBeNull();
     expect(resolveStorefrontUrl("https://example.com/tamls")).toBeNull();
   });
 
@@ -64,7 +49,10 @@ describe("Paystack Storefront configuration", () => {
     const link = screen.getByRole("link", {
       name: /Visit the Tamlois Storefront.*new tab/i,
     });
-    expect(link).toHaveAttribute("href", "https://paystack.shop/tamls");
+    expect(link).toHaveAttribute(
+      "href",
+      "https://app.invenie.com/store/tamlois",
+    );
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
     fireEvent.click(link);

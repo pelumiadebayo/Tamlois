@@ -215,8 +215,8 @@ export default function Home() {
               </h2>
               <p className="lede mt-4">
                 Explore three featured Tamlois hair and scalp-care products.
-                Current availability and secure checkout are provided through
-                Paystack Storefront.
+                Current availability and checkout are available through the
+                Tamlois Invenie Storefront.
               </p>
             </div>
             <a href={commerceConfig.storefrontUrl || "https://app.invenie.com/store/tamlois"} target="_blank" rel="noopener noreferrer" className="commerce-link inline-flex min-h-11 items-center gap-2 font-bold">Shop all products <ArrowRight size={18} /></a>

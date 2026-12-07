@@ -605,7 +605,7 @@ describe("Paystack product cache", () => {
 function productRecord(overrides: Record<string, unknown> = {}) {
   return {
     id: "paystack-101", paystackProductId: "101", paystackProductCode: "PRD_101",
-    paystackStorefrontSlug: "tamls", paystackProductUrl: "https://paystack.shop/tamls?product=botanical-oil",
+    paystackStorefrontSlug: "tamls", paystackProductUrl: "https://paystack.shop/demo?product=botanical-oil",
     sourceName: "Botanical oil", sourceDescription: "A scalp-care oil.", sourcePrice: 10000,
     currency: "NGN", sourceAvailable: true, displayTitle: "", displaySummary: "", displayImageUrl: "",
     imageAlt: "Botanical oil", category: "Scalp care", featured: false, visible: true,

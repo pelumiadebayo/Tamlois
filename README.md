@@ -27,7 +27,7 @@ Salon lock IDs are `{date}_{sessionId}_seat-1` through `seat-3`. Trichology lock
 
 Production payment uses Paystack Redirect Checkout initialized by Firebase Functions. Amounts are recalculated in integer kobo; callbacks never confirm payment; the signed webhook and callback verification share one idempotent finalization transaction. Full payment, configured deposits and owner-approved pay-at-clinic are supported. No Paystack secret ships to the browser. See [Paystack setup](docs/PAYSTACK_SETUP.md).
 
-Live retail products are managed in the official [Tamlois Paystack Storefront](https://paystack.shop/tamls). Owner-authenticated Firebase Functions synchronize a safe Firestore display cache; the homepage and `/shop` read visible cached products while checkout remains on Paystack. Tamlois presentation overrides survive synchronization, and the site has no local retail cart or retail-order system. See [Paystack Storefront setup](docs/PAYSTACK_STOREFRONT_SETUP.md).
+The official public retail destination is the [Tamlois Invenie Storefront](https://app.invenie.com/store/tamlois). Owner-authenticated Firebase Functions currently synchronize the existing safe Firestore product cache; the homepage and `/shop` read visible cached products while shopping actions open Invenie. Tamlois presentation overrides survive synchronization, and the site has no local retail cart or retail-order system. See [storefront setup](docs/PAYSTACK_STOREFRONT_SETUP.md).
 
 ## Admin authentication
 

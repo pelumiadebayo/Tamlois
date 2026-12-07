@@ -9,6 +9,7 @@ import {
   productSummary,
   productTitle,
 } from "../commerce/products";
+import { commerceConfig } from "../config/commerce";
 
 export function ServiceCard({ service }: { service: Service }) {
   return (
@@ -76,10 +77,10 @@ export function ProductCard({
   return (
     <article className="group rounded-[14px] border border-[var(--line)] bg-white p-3">
       <a
-        href={product.paystackProductUrl}
+        href={commerceConfig.storefrontUrl ?? product.paystackProductUrl}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`Buy ${title} on Paystack - opens in a new tab`}
+        aria-label={`Shop ${title} on Invenie - opens in a new tab`}
         onClick={trackClick}
         className="block rounded-[12px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-commerce-primary)]"
       >
