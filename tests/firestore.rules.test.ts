@@ -568,48 +568,216 @@ describe("anonymous booking ownership and locks", () => {
   });
 });
 
-describe("Paystack product cache", () => {
+describe("recurring weekday availability blocks", () => {
+  const recurringBlock = (overrides: Record<string, unknown> = {}) => ({
+    id: "weekday-1",
+    weekday: 1,
+    reason: "Weekly team day",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    ...overrides,
+  });
+
+  it("lets signed-out visitors read customer-facing weekday closures", async () => {
+    await testEnvironment.withSecurityRulesDisabled(async (context) => {
+      await setDoc(
+        doc(context.firestore(), "recurringAvailabilityBlocks", "weekday-1"),
+        recurringBlock(),
+      );
+    });
+    const firestore = testEnvironment.unauthenticatedContext().firestore();
+    await assertSucceeds(
+      getDoc(doc(firestore, "recurringAvailabilityBlocks", "weekday-1")),
+    );
+    await assertSucceeds(
+      getDocs(collection(firestore, "recurringAvailabilityBlocks")),
+    );
+  });
+
+  it("lets only the configured owner create, update and delete weekday closures", async () => {
+    const owner = testEnvironment.authenticatedContext(ownerUid).firestore();
+    const reference = doc(
+      owner,
+      "recurringAvailabilityBlocks",
+      "weekday-1",
+    );
+    await assertSucceeds(setDoc(reference, recurringBlock()));
+    await assertSucceeds(
+      updateDoc(reference, {
+        reason: "Weekly training",
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertSucceeds(deleteDoc(reference));
+
+    const ordinary = testEnvironment
+      .authenticatedContext("ordinary-user")
+      .firestore();
+    await assertFails(
+      setDoc(
+        doc(ordinary, "recurringAvailabilityBlocks", "weekday-2"),
+        recurringBlock({ id: "weekday-2", weekday: 2 }),
+      ),
+    );
+  });
+
+  it("allows Sunday and a complete valid recurring time range", async () => {
+    const owner = testEnvironment.authenticatedContext(ownerUid).firestore();
+    await assertSucceeds(
+      setDoc(
+        doc(owner, "recurringAvailabilityBlocks", "weekday-0"),
+        recurringBlock({
+          id: "weekday-0",
+          weekday: 0,
+          start: "10:00",
+          end: "12:30",
+        }),
+      ),
+    );
+  });
+
+  it("rejects mismatched IDs, excess fields and unsafe reasons", async () => {
+    const owner = testEnvironment.authenticatedContext(ownerUid).firestore();
+    await assertFails(
+      setDoc(
+        doc(owner, "recurringAvailabilityBlocks", "weekday-2"),
+        recurringBlock(),
+      ),
+    );
+    await assertFails(
+      setDoc(
+        doc(owner, "recurringAvailabilityBlocks", "weekday-1"),
+        recurringBlock({ privateNote: "Do not expose this" }),
+      ),
+    );
+    await assertFails(
+      setDoc(
+        doc(owner, "recurringAvailabilityBlocks", "weekday-1"),
+        recurringBlock({ reason: "x".repeat(161) }),
+      ),
+    );
+    await assertFails(
+      setDoc(
+        doc(owner, "recurringAvailabilityBlocks", "weekday-1"),
+        recurringBlock({ start: "10:00" }),
+      ),
+    );
+    await assertFails(
+      setDoc(
+        doc(owner, "recurringAvailabilityBlocks", "weekday-1"),
+        recurringBlock({ start: "12:00", end: "10:00" }),
+      ),
+    );
+  });
+});
+
+describe("featured products", () => {
   beforeEach(async () => {
     await testEnvironment.withSecurityRulesDisabled(async (context) => {
       const firestore = context.firestore();
-      await setDoc(doc(firestore, "productsCache", "paystack-101"), productRecord());
-      await setDoc(doc(firestore, "productsCache", "paystack-102"), productRecord({ id: "paystack-102", paystackProductId: "102", paystackProductCode: "PRD_102", visible: false }));
-      await setDoc(doc(firestore, "commerceSyncState", "paystack"), { status: "success", created: 1, updated: 0, unchanged: 0, flagged: 0 });
+      await setDoc(doc(firestore, "products", "slot-1"), productRecord());
+      await setDoc(doc(firestore, "productSettings", "homepage"), {
+        showPrices: true,
+        updatedAt: new Date("2026-09-01T09:00:00Z"),
+      });
     });
   });
 
-  it("lets signed-out visitors read only visible cached products", async () => {
+  it("lets signed-out visitors read the public products and price setting", async () => {
     const firestore = testEnvironment.unauthenticatedContext().firestore();
-    await assertSucceeds(getDoc(doc(firestore, "productsCache", "paystack-101")));
-    await assertFails(getDoc(doc(firestore, "productsCache", "paystack-102")));
-    const visible = await assertSucceeds(getDocs(query(collection(firestore, "productsCache"), where("visible", "==", true))));
-    expect(visible.size).toBe(1);
+    await assertSucceeds(getDoc(doc(firestore, "products", "slot-1")));
+    const products = await assertSucceeds(getDocs(collection(firestore, "products")));
+    expect(products.size).toBe(1);
+    await assertSucceeds(getDoc(doc(firestore, "productSettings", "homepage")));
   });
 
-  it("lets the owner read protected sync state and edit presentation only", async () => {
+  it("lets the owner create, update and delete valid product slots", async () => {
     const firestore = testEnvironment.authenticatedContext(ownerUid).firestore();
-    await assertSucceeds(getDoc(doc(firestore, "commerceSyncState", "paystack")));
-    await assertSucceeds(updateDoc(doc(firestore, "productsCache", "paystack-101"), { featured: true, displayTitle: "Owner title", updatedAt: serverTimestamp() }));
-    await assertFails(updateDoc(doc(firestore, "productsCache", "paystack-101"), { sourcePrice: 1, updatedAt: serverTimestamp() }));
+    await assertSucceeds(
+      setDoc(doc(firestore, "products", "slot-2"), productRecord({
+        id: "slot-2",
+        displayOrder: 2,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })),
+    );
+    await assertSucceeds(updateDoc(doc(firestore, "products", "slot-1"), {
+      name: "Owner title",
+      updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(setDoc(doc(firestore, "productSettings", "homepage"), {
+      showPrices: false,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertSucceeds(deleteDoc(doc(firestore, "products", "slot-2")));
   });
 
-  it("denies an ordinary authenticated user protected reads and all writes", async () => {
+  it("allows bounded optimized WebP uploads and rejects unsafe image data", async () => {
+    const firestore = testEnvironment.authenticatedContext(ownerUid).firestore();
+    await assertSucceeds(
+      setDoc(
+        doc(firestore, "products", "slot-2"),
+        productRecord({
+          id: "slot-2",
+          displayOrder: 2,
+          imageUrl: "data:image/webp;base64,AAAA",
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        }),
+      ),
+    );
+    await assertFails(
+      updateDoc(doc(firestore, "products", "slot-1"), {
+        imageUrl: "data:text/html;base64,PHNjcmlwdD4=",
+        updatedAt: serverTimestamp(),
+      }),
+    );
+    await assertFails(
+      updateDoc(doc(firestore, "products", "slot-1"), {
+        imageUrl: `data:image/webp;base64,${"A".repeat(300_001)}`,
+        updatedAt: serverTimestamp(),
+      }),
+    );
+  });
+
+  it("denies ordinary authenticated users all product and settings writes", async () => {
     const firestore = testEnvironment.authenticatedContext("ordinary-user").firestore();
-    await assertFails(getDoc(doc(firestore, "commerceSyncState", "paystack")));
-    await assertFails(getDoc(doc(firestore, "productsCache", "paystack-102")));
-    await assertFails(updateDoc(doc(firestore, "productsCache", "paystack-101"), { featured: true, updatedAt: serverTimestamp() }));
-    await assertFails(setDoc(doc(firestore, "productsCache", "new"), productRecord({ id: "new" })));
+    await assertSucceeds(getDoc(doc(firestore, "products", "slot-1")));
+    await assertFails(updateDoc(doc(firestore, "products", "slot-1"), {
+      name: "Forged title",
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(setDoc(doc(firestore, "productSettings", "homepage"), {
+      showPrices: false,
+      updatedAt: serverTimestamp(),
+    }));
+  });
+
+  it("rejects a fifth slot, schema pollution and invalid values", async () => {
+    const firestore = testEnvironment.authenticatedContext(ownerUid).firestore();
+    await assertFails(setDoc(doc(firestore, "products", "slot-5"), productRecord({
+      id: "slot-5",
+      displayOrder: 5,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })));
+    await assertFails(updateDoc(doc(firestore, "products", "slot-1"), {
+      price: -1,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(updateDoc(doc(firestore, "products", "slot-1"), {
+      extraData: "not allowed",
+      updatedAt: serverTimestamp(),
+    }));
   });
 });
 
 function productRecord(overrides: Record<string, unknown> = {}) {
   return {
-    id: "paystack-101", paystackProductId: "101", paystackProductCode: "PRD_101",
-    paystackStorefrontSlug: "tamls", paystackProductUrl: "https://paystack.shop/demo?product=botanical-oil",
-    sourceName: "Botanical oil", sourceDescription: "A scalp-care oil.", sourcePrice: 10000,
-    currency: "NGN", sourceAvailable: true, displayTitle: "", displaySummary: "", displayImageUrl: "",
-    imageAlt: "Botanical oil", category: "Scalp care", featured: false, visible: true,
-    displayOrder: 1, syncStatus: "synced", lastSyncedAt: new Date("2026-09-01T09:00:00Z"),
+    id: "slot-1", name: "Botanical oil", price: 10000,
+    imageUrl: "https://example.com/botanical-oil.webp",
+    productUrl: "https://app.invenie.com/store/tamlois/botanical-oil",
+    displayOrder: 1,
     createdAt: new Date("2026-09-01T09:00:00Z"), updatedAt: new Date("2026-09-01T09:00:00Z"),
     ...overrides,
   };

@@ -131,66 +131,27 @@ export interface Product {
   variantId?: string;
 }
 
-export type ProductSyncStatus =
-  | "synced"
-  | "manual-review"
-  | "sync-error"
-  | "missing-from-paystack";
-
-/** Safe product data cached for Tamlois pages. Paystack source fields are read-only in the browser. */
-export interface TamloisProduct {
+/** Public, owner-managed product displayed on the homepage and shop page. */
+export interface FeaturedProduct {
   id: string;
-  paystackProductId: string;
-  paystackProductCode: string;
-  paystackStorefrontSlug: string;
-  paystackProductUrl: string;
-  sourceName: string;
-  sourceDescription: string;
+  name: string;
   /** Naira, not kobo. */
-  sourcePrice: number;
-  currency: "NGN";
-  sourceImageUrl?: string;
-  sourceAvailable: boolean;
-  sourceQuantity?: number;
-  displayTitle?: string;
-  displaySummary?: string;
-  displayImageUrl?: string;
-  imageAlt: string;
-  category?: string;
-  featured: boolean;
-  visible: boolean;
+  price: number;
+  imageUrl: string;
+  productUrl: string;
   displayOrder: number;
-  syncStatus: ProductSyncStatus;
-  /** Owner-only runtime detail merged from productSyncDetails; never stored in the public cache. */
-  syncError?: string;
-  lastSyncedAt?: Timestamp | string | null;
   createdAt: Timestamp | string;
   updatedAt: Timestamp | string;
 }
 
-export interface ProductPresentationInput {
-  displayTitle?: string;
-  displaySummary?: string;
-  displayImageUrl?: string;
-  imageAlt: string;
-  category?: string;
-  featured: boolean;
-  visible: boolean;
-  displayOrder: number;
-}
+export type FeaturedProductInput = Pick<
+  FeaturedProduct,
+  "name" | "price" | "imageUrl" | "productUrl"
+>;
 
-export interface ProductSyncResult {
-  created: number;
-  updated: number;
-  unchanged: number;
-  flagged: number;
-  completedAt: string;
-}
-
-export interface ProductSyncState extends ProductSyncResult {
-  status: "idle" | "running" | "success" | "error";
-  lastSuccessfulSyncAt?: Timestamp | string | null;
-  lastError?: string;
+export interface ProductSettings {
+  showPrices: boolean;
+  updatedAt?: Timestamp | string;
 }
 
 export type HomeOfferingId = "trichology" | "salon" | "products" | "gallery";
@@ -261,6 +222,7 @@ export interface BusinessSettings {
   closingHour: number;
   closedDays: number[];
   blockedPeriods: BlockedPeriod[];
+  recurringBlocks: RecurringAvailabilityBlock[];
   payment: PaymentSettings;
 }
 
@@ -294,6 +256,15 @@ export interface BlockedPeriod {
   kind?: "all-day" | "time-range" | "salon-session";
   sessionId?: string;
   adminUid?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+export interface RecurringAvailabilityBlock {
+  id: string;
+  weekday: number;
+  reason: string;
+  start?: string;
+  end?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }

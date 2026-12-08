@@ -3,6 +3,7 @@ import {
   getAvailableSlots,
   defaultSettings,
   getSalonSessionAvailability,
+  recurringBlockForDate,
   resolveSalonCalendarDayAvailability,
   resolveSalonMonthDayAvailability,
 } from '../lib/availability';
@@ -21,6 +22,45 @@ describe('availability calculation', () => {
 
   it('closes Sunday', () => expect(getAvailableSlots(new Date(2026, 7, 23), 60, defaultSettings, [], new Date(2026, 7, 20))).toEqual([]));
   it('closes a fully blocked date', () => expect(getAvailableSlots(monday, 60, { ...defaultSettings, blockedPeriods: [{ id: 'x', date: '2026-08-24', reason: 'Closed' }] }, [], now)).toEqual([]));
+  it('closes trichology availability on a recurring weekday block', () => {
+    const settings = {
+      ...defaultSettings,
+      minimumNoticeHours: 0,
+      recurringBlocks: [
+        { id: 'weekday-1', weekday: 1, reason: 'Weekly closure' },
+      ],
+    };
+    expect(getAvailableSlots(monday, 60, settings, [], now)).toEqual([]);
+    expect(
+      getAvailableSlots(new Date(2026, 7, 25), 60, settings, [], now).length,
+    ).toBeGreaterThan(0);
+  });
+  it('removes only overlapping trichology times for a timed recurring block', () => {
+    const settings = {
+      ...defaultSettings,
+      minimumNoticeHours: 0,
+      recurringBlocks: [
+        {
+          id: 'weekday-1',
+          weekday: 1,
+          start: '10:00',
+          end: '11:00',
+          reason: 'Weekly meeting',
+        },
+      ],
+    };
+    const slots = getAvailableSlots(monday, 60, settings, [], now);
+    expect(slots).not.toContain('09:00');
+    expect(slots).not.toContain('10:00');
+    expect(slots).toContain('11:00');
+  });
+  it('resolves the customer-facing reason for a recurring weekday block', () => {
+    expect(
+      recurringBlockForDate(monday, [
+        { id: 'weekday-1', weekday: 1, reason: 'Team development' },
+      ]),
+    ).toMatchObject({ reason: 'Team development' });
+  });
   it('removes overlapping partial blocks', () => {
     const slots = getAvailableSlots(monday, 60, { ...defaultSettings, minimumNoticeHours: 0, blockedPeriods: [{ id: 'x', date: '2026-08-24', start: '09:30', end: '11:00', reason: 'Meeting' }] }, [], now);
     expect(slots).not.toContain('09:00'); expect(slots).not.toContain('10:00'); expect(slots).toContain('11:00');
@@ -46,6 +86,48 @@ describe('salon session capacity', () => {
     );
     expect(sessions.map((session) => session.remaining)).toEqual([3, 3, 3]);
     expect(sessions.every((session) => session.available)).toBe(true);
+  });
+
+  it('closes every Salon session on a recurring weekday block', () => {
+    const sessions = getSalonSessionAvailability(
+      monday,
+      {
+        ...defaultSettings,
+        minimumNoticeHours: 0,
+        recurringBlocks: [
+          { id: 'weekday-1', weekday: 1, reason: 'Weekly closure' },
+        ],
+      },
+      [],
+      now,
+    );
+    expect(sessions.every((session) => !session.available)).toBe(true);
+  });
+
+  it('closes only an overlapping Salon session for a timed recurring block', () => {
+    const sessions = getSalonSessionAvailability(
+      monday,
+      {
+        ...defaultSettings,
+        minimumNoticeHours: 0,
+        recurringBlocks: [
+          {
+            id: 'weekday-1',
+            weekday: 1,
+            start: '10:00',
+            end: '11:00',
+            reason: 'Weekly meeting',
+          },
+        ],
+      },
+      [],
+      now,
+    );
+    expect(sessions.map((session) => session.available)).toEqual([
+      false,
+      true,
+      true,
+    ]);
   });
 
   it('subtracts bookings from the matching session only', () => {

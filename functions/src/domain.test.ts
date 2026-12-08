@@ -3,6 +3,7 @@ import {
   DEFAULT_PAYMENT_SETTINGS,
   calculatePayableAmountKobo,
   canTransition,
+  dayOfWeekForDate,
   nairaToKobo,
   salonSeatIds,
   trichologyLockIds,
@@ -55,6 +56,15 @@ describe("authoritative payment calculations", () => {
 });
 
 describe("deterministic capacity and state transitions", () => {
+  it("calculates recurring-block weekdays from date-only values", () => {
+    expect(dayOfWeekForDate("2026-08-24")).toBe(1);
+    expect(dayOfWeekForDate("2026-08-29")).toBe(6);
+    expect(dayOfWeekForDate("2026-08-30")).toBe(0);
+    expect(() => dayOfWeekForDate("2026-02-30")).toThrow(
+      "INVALID_BOOKING_DATE",
+    );
+  });
+
   it("creates exactly three salon seat IDs", () => {
     expect(salonSeatIds("2026-09-10", "morning")).toEqual([
       "2026-09-10_morning_seat-1",

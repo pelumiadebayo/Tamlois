@@ -33,7 +33,7 @@ Tailwind v4 theme aliases are available as `tamlois-primary`, `tamlois-deep`, `t
 ## Colour rules
 
 - Use forest green for clinic care, booking, saving and selected service states.
-- Use terracotta for purchasing, storefront links, product synchronization and commerce filters.
+- Use terracotta for purchasing, storefront links and featured-product actions.
 - Use ochre only for focus, featured status and small emphasis. Never use ochre text on ivory or white.
 - Use peach as a field behind products, not as body text or a default button colour.
 - Use rose for galleries, founder stories and consent-aware editorial content.

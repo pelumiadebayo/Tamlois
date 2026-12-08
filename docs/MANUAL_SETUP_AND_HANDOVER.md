@@ -40,7 +40,7 @@ This is the launch-blocking checklist. Every value below is absent, illustrative
 
 Firebase's web API key and project identifiers are browser configuration, not database security. Service-account JSON, private keys and Admin SDK credentials are secrets and must stay in a trusted server or CI secret store.
 
-Cloud Functions and a billing-enabled Firebase project are required for Paystack booking payments and product synchronization. Collections appear after their first successful write.
+Cloud Functions and a billing-enabled Firebase project are required for Paystack booking payments. Featured products write directly through owner-authorized Firestore access. Collections appear after their first successful write.
 
 ## GitHub Pages
 
@@ -54,14 +54,14 @@ Cloud Functions and a billing-enabled Firebase project are required for Paystack
 8. Update Firebase authorised domains and App Check.
 9. Verify every hash route and the booking/admin journeys on the deployed URL.
 
-## Paystack Storefront products
+## Featured products
 
-1. Set `VITE_COMMERCE_PROVIDER=paystack` and the public Storefront URL.
-2. Run `firebase functions:secrets:set PAYSTACK_SECRET_KEY`; never add the secret to Vite or Firestore.
-3. Deploy Functions and Firestore Rules, then run the first sync in **Admin → Products**.
-4. Review each new hidden product, add accessible alt text/category or an optional HTTPS image override, then publish or feature it.
-5. Confirm product URLs, stock, delivery, returns and retail notifications in Paystack.
-6. See `docs/PAYSTACK_STOREFRONT_SETUP.md` for exact commands and troubleshooting.
+1. Set `VITE_INVENIE_STOREFRONT_URL` to the public Tamlois Invenie store.
+2. Deploy the updated Firestore Rules.
+3. Open **Admin → Products** and add up to four products with an image, name, Naira price and Invenie product link.
+4. Use the one price-visibility switch to show or hide prices on all public product cards.
+5. Confirm product URLs, stock, delivery, returns and retail notifications in Invenie.
+6. See `docs/FEATURED_PRODUCTS.md` for the schema and deployment command.
 
 ## Payments
 
@@ -92,7 +92,7 @@ Choose a transactional provider such as Postmark, Resend, SendGrid or an approve
 | Services, prices, durations, packages, clinical copy                 | Admin Services / Firestore `services`                                     | Create and publish verified production records; demo fixtures are not copied into Firebase                                                      |
 | Service images                                                       | `src/data/content.ts` / admin media integration                           | `image`, `imageAlt`                                                                                                                            |
 | Concern education and referral copy                                  | `src/data/content.ts`                                                     | `concerns` after clinical review                                                                                                               |
-| Products and prices                                                  | Paystack Storefront / Firestore `productsCache`                           | Sync in Admin Products; edit price/stock in Paystack and presentation fields in Tamlois                                                       |
+| Products and prices                                                  | Admin Products / Firestore `products` and `productSettings/homepage`      | Add up to four featured products, upload optimized product images and control public price visibility                                          |
 | Testimonials                                                         | `src/data/content.ts` then `testimonials`                                 | Replace all illustrative records                                                                                                               |
 | Result stories and before/after media                                | `src/pages/ContentPages.tsx` then `results`                               | Add consented stories and capture context                                                                                                      |
 | Address, phone, WhatsApp, email, Instagram, map                      | `src/data/content.ts` and environment variables                           | `contact` object and `VITE_BUSINESS_*`                                                                                                         |
@@ -100,7 +100,7 @@ Choose a transactional provider such as Postmark, Resend, SendGrid or an approve
 | Booking policies                                                     | Admin Settings / Firestore `bookingPolicies`                              | Create reviewed title/summary records in the required public order; do not seed production or add active/archive fields                       |
 | Privacy, terms and cancellation                                      | `src/pages/ContentPages.tsx` / Firestore content                          | `LegalPage` content after legal review                                                                                                         |
 | Normal schedule                                                      | `src/config/businessSchedule.ts`                                          | Source-controlled Africa/Lagos Monday-Saturday schedule and Salon sessions                                                                      |
-| Blocked periods and capacity changes                                 | Admin Availability / Firestore `blockedPeriods`, `capacityOverrides`     | Add dated exceptions; full-day closure reasons are public on the calendar, while timed-block and capacity-adjustment reasons remain owner-only |
+| Blocked periods and capacity changes                                 | Admin Availability / Firestore `blockedPeriods`, `recurringAvailabilityBlocks`, `capacityOverrides`     | Add dated or recurring Sunday–Saturday full-day/timed closures; full-day calendar reasons and recurring schedule documents are public, while single-date timed-block and capacity-adjustment reasons remain owner-only |
 | Owner biography                                                      | `src/pages/ContentPages.tsx`, `src/pages/Home.tsx`                        | Use only confirmed wording and credentials                                                                                                     |
 | SEO base URL and sitemap                                             | repository variable and `scripts/generate-sitemap.mjs`                    | `SITE_URL`                                                                                                                                     |
 | Robots sitemap URL                                                   | `public/robots.txt`                                                       | Replace placeholder GitHub URL                                                                                                                 |

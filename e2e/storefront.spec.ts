@@ -1,14 +1,16 @@
 import { expect, test } from "@playwright/test";
 
 const invenieStorefrontUrl = "https://app.invenie.com/store/tamlois";
-const importedUrl = "https://paystack.shop/demo?product=e2e-product";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/#/");
-  await page.evaluate(() => localStorage.removeItem("tamlois-products-demo-v1"));
+  await page.evaluate(() => {
+    localStorage.removeItem("tamlois-featured-products-demo-v1");
+    localStorage.removeItem("tamlois-product-settings-demo-v1");
+  });
 });
 
-test("public shop renders products, filters them and uses the Invenie Storefront", async ({ page }) => {
+test("public shop renders the featured products and opens Invenie", async ({ page }) => {
   await page.goto("/#/shop");
   await expect(page.getByRole("heading", { name: "Care that continues at home" })).toBeVisible();
   await expect(page.getByText("Botanical scalp oil")).toBeVisible();
@@ -17,45 +19,43 @@ test("public shop renders products, filters them and uses the Invenie Storefront
   await expect(page.getByText("Botanical scalp oil")).toHaveCount(0);
   const shopAll = page.getByRole("link", { name: /Shop all on Invenie.*new tab/i });
   await expect(shopAll).toHaveAttribute("href", invenieStorefrontUrl);
-  await expect(shopAll).toHaveAttribute("rel", "noopener noreferrer");
-  const buy = page.getByRole("link", { name: /Shop Moisturising hair mist on Invenie/i });
-  await expect(buy).toHaveAttribute("href", invenieStorefrontUrl);
+  const product = page.getByRole("link", { name: /Shop Moisturising hair mist on Invenie/i });
+  await expect(product).toHaveAttribute("href", invenieStorefrontUrl);
 });
 
-test("owner imports, previews, publishes and preserves an override through sync", async ({ page }) => {
+test("owner adds the fourth homepage product and can hide all prices", async ({ page }) => {
   await page.goto("/#/admin/login");
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("link", { name: "Products" }).click();
-  await expect(page.getByText(/Demo data/)).toBeVisible();
-  await page.getByRole("button", { name: "Import product" }).click();
-  await page.getByLabel("Paystack product URL (required)").fill(importedUrl);
-  await page.getByRole("button", { name: "Import and preview" }).click();
-  await expect(page.getByRole("heading", { name: "Product display" })).toBeVisible();
-  await page.getByLabel("Homepage title override").fill("E2E scalp treatment");
-  await page.getByLabel("Visible on website").check();
-  await page.getByLabel("Featured on homepage").check();
-  await page.getByRole("button", { name: "Save display settings" }).click();
-  await expect(page.getByRole("row").filter({ hasText: "E2E scalp treatment" })).toBeVisible();
-  await page.getByRole("button", { name: "Sync Storefront" }).click();
-  await expect(page.getByText("Storefront synchronization completed.")).toBeVisible();
-  await expect(page.getByRole("row").filter({ hasText: "E2E scalp treatment" })).toBeVisible();
+  await page.getByRole("button", { name: "Add product" }).click();
+  await page.getByLabel("Product name (required)").fill("E2E scalp treatment");
+  await page.getByLabel("Price in naira (required)").fill("14500");
+  await page.getByLabel("Image URL (required)").fill("/media/product-fallback.svg");
+  await page.getByLabel("Invenie product URL (required)").fill(invenieStorefrontUrl);
+  await page.getByRole("button", { name: "Add product" }).last().click();
+  await expect(page.getByText("Featured product added.")).toBeVisible();
+  await expect(page.getByText("E2E scalp treatment")).toBeVisible();
+  await page.getByLabel("Show all product prices").uncheck();
+  await expect(page.getByText("Product prices are now hidden.")).toBeVisible();
   await page.goto("/#/");
   await expect(page.getByText("E2E scalp treatment")).toBeVisible();
-  await expect(page.getByRole("link", { name: /Shop E2E scalp treatment on Invenie/i })).toHaveAttribute("href", invenieStorefrontUrl);
+  await expect(page.getByText(/14,500/)).toHaveCount(0);
 });
 
-test("invalid product links are rejected and hidden products leave public pages", async ({ page }) => {
+test("admin rejects non-Invenie product links and enforces four products", async ({ page }) => {
   await page.goto("/#/admin/login");
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("link", { name: "Products" }).click();
-  await page.getByRole("button", { name: "Import product" }).click();
-  await page.getByLabel("Paystack product URL (required)").fill("https://example.com/product");
-  await page.getByRole("button", { name: "Import and preview" }).click();
-  await expect(page.getByRole("dialog", { name: "Import Paystack product" }).getByRole("alert")).toContainText("paystack.shop/tamls");
-  await page.getByRole("button", { name: "Close import dialog" }).click();
-  await page.getByRole("button", { name: "Hide Botanical scalp oil" }).first().click();
-  await page.goto("/#/shop");
-  await expect(page.getByText("Botanical scalp oil")).toHaveCount(0);
+  await page.getByRole("button", { name: "Add product" }).click();
+  await page.getByLabel("Product name (required)").fill("Fourth product");
+  await page.getByLabel("Price in naira (required)").fill("15000");
+  await page.getByLabel("Image URL (required)").fill("/media/product-fallback.svg");
+  await page.getByLabel("Invenie product URL (required)").fill("https://example.com/product");
+  await page.getByRole("button", { name: "Add product" }).last().click();
+  await expect(page.getByRole("alert")).toContainText("app.invenie.com");
+  await page.getByLabel("Invenie product URL (required)").fill(invenieStorefrontUrl);
+  await page.getByRole("button", { name: "Add product" }).last().click();
+  await expect(page.getByRole("button", { name: "Add product" }).first()).toBeDisabled();
 });
 
 test("product administration and public catalogue do not overflow on mobile", async ({ page }) => {
@@ -68,7 +68,7 @@ test("product administration and public catalogue do not overflow on mobile", as
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("button", { name: "Open admin navigation" }).click();
   await page.getByRole("link", { name: "Products" }).click();
-  await expect(page.getByRole("button", { name: "Import product" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Featured products" })).toBeVisible();
   widths = await page.evaluate(() => ({ client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth }));
   expect(widths.scroll).toBeLessThanOrEqual(widths.client + 1);
 });

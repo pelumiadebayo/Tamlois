@@ -1,15 +1,10 @@
 import { ArrowRight, CalendarDays, Clock3, ExternalLink } from "lucide-react";
 import { Link } from "react-router-dom";
-import type { Service, TamloisProduct } from "../types";
+import type { FeaturedProduct, Service } from "../types";
 import { currency, formatDuration } from "../lib/booking";
 import { analytics, storefrontAnalyticsProperties } from "../lib/analytics";
-import {
-  PRODUCT_FALLBACK_IMAGE,
-  productImage,
-  productSummary,
-  productTitle,
-} from "../commerce/products";
-import { commerceConfig } from "../config/commerce";
+
+const PRODUCT_FALLBACK_IMAGE = "/media/product-fallback.svg";
 
 export function ServiceCard({ service }: { service: Service }) {
   return (
@@ -59,14 +54,15 @@ export function ServiceCard({ service }: { service: Service }) {
 export function ProductCard({
   product,
   sourcePage = "shop",
+  showPrice = true,
 }: {
-  product: TamloisProduct;
+  product: FeaturedProduct;
   sourcePage?: "home" | "shop" | "admin";
+  showPrice?: boolean;
 }) {
-  const title = productTitle(product);
   const trackClick = () => {
     analytics.track("product_clicked", {
-      product_id: product.paystackProductId,
+      product_id: product.id,
       source_page: sourcePage,
     });
     analytics.track(
@@ -77,17 +73,17 @@ export function ProductCard({
   return (
     <article className="group rounded-[14px] border border-[var(--line)] bg-white p-3">
       <a
-        href={commerceConfig.storefrontUrl ?? product.paystackProductUrl}
+        href={product.productUrl}
         target="_blank"
         rel="noopener noreferrer"
-        aria-label={`Shop ${title} on Invenie - opens in a new tab`}
+        aria-label={`Shop ${product.name} on Invenie - opens in a new tab`}
         onClick={trackClick}
         className="block rounded-[12px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--color-commerce-primary)]"
       >
         <span className="block overflow-hidden rounded-[14px] bg-[var(--forest-50)]">
           <img
-            src={productImage(product)}
-            alt={product.imageAlt || title}
+            src={product.imageUrl || PRODUCT_FALLBACK_IMAGE}
+            alt={product.name}
             width="600"
             height="750"
             loading="lazy"
@@ -102,24 +98,18 @@ export function ProductCard({
         <span className="block pt-4">
           <span className="flex items-start justify-between gap-4">
             <span>
-              {product.featured && <span className="featured-badge mb-2">Featured</span>}
-              <span className="block font-semibold text-[var(--forest-950)]">{title}</span>
+              {/* <span className="featured-badge mb-2">Featured</span> */}
+              <span className="block font-semibold text-[var(--forest-950)]">{product.name}</span>
             </span>
-            <span className="shrink-0 text-sm font-bold">
-              {currency(product.sourcePrice)}
-            </span>
-          </span>
-          <span className="mt-2 block text-sm leading-6 text-[var(--muted)]">
-            {productSummary(product)}
+            {showPrice && (
+              <span className="shrink-0 text-sm font-bold">
+                {currency(product.price)}
+              </span>
+            )}
           </span>
           <span className="mt-4 flex flex-wrap items-center gap-3">
-            <span
-              className={`text-xs font-bold ${product.sourceAvailable ? "text-[var(--forest-700)]" : "text-[var(--color-state-error)]"}`}
-            >
-              {product.sourceAvailable ? "Available" : "Currently unavailable"}
-            </span>
             <span className="btn btn-commerce">
-              Buy now
+              Shop product
               <ExternalLink size={16} aria-hidden="true" />
             </span>
           </span>

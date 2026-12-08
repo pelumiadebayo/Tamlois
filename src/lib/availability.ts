@@ -12,11 +12,35 @@ import type {
   BlockedPeriod,
   Booking,
   BusinessSettings,
+  RecurringAvailabilityBlock,
   SalonMonthAvailabilityDay,
 } from "../types";
 import { BUSINESS_SCHEDULE } from "../config/businessSchedule";
 
 export const SALON_SESSIONS = BUSINESS_SCHEDULE.salonSessions;
+
+export function recurringBlockForDate(
+  date: Date,
+  blocks: RecurringAvailabilityBlock[],
+) {
+  return blocks.find((block) => block.weekday === date.getDay());
+}
+
+function recurringBlockOverlaps(
+  date: Date,
+  block: RecurringAvailabilityBlock | undefined,
+  startTime: string,
+  endTime: string,
+) {
+  if (!block) return false;
+  if (!block.start || !block.end) return true;
+  return overlaps(
+    atTime(date, startTime),
+    atTime(date, endTime),
+    atTime(date, block.start),
+    atTime(date, block.end),
+  );
+}
 
 export type SalonSessionAvailability = (typeof SALON_SESSIONS)[number] & {
   remaining: number;
@@ -108,6 +132,7 @@ export const defaultSettings: BusinessSettings = {
   closingHour: Number(BUSINESS_SCHEDULE.closingTime.slice(0, 2)),
   closedDays: [0],
   blockedPeriods: [],
+  recurringBlocks: [],
   payment: {
     enabledModes: ["full", "deposit_percentage", "deposit_fixed", "clinic"],
     defaultMode:
@@ -166,24 +191,35 @@ export function getSalonSessionAvailability(
       startOfDay(date),
       addDays(startOfDay(clinicNow), settings.maximumAdvanceDays),
     );
-  const fullDayBlock = settings.blockedPeriods.some(
-    (block) => block.date === dateValue && !block.start,
-  );
+  const recurringBlock = recurringBlockForDate(date, settings.recurringBlocks);
+  const fullDayBlock =
+    settings.blockedPeriods.some(
+      (block) => block.date === dateValue && !block.start,
+    ) || Boolean(recurringBlock && !recurringBlock.start && !recurringBlock.end);
   const minimumStart = addMinutes(clinicNow, settings.minimumNoticeHours * 60);
 
   return SALON_SESSIONS.map((session) => {
     const start = atTime(date, session.startTime);
     const end = atTime(date, session.endTime);
-    const blocked = settings.blockedPeriods.some((period) => {
-      if (period.date !== dateValue || !period.start || !period.end)
-        return false;
-      return overlaps(
-        start,
-        end,
-        atTime(date, period.start),
-        atTime(date, period.end),
-      );
-    });
+    const blocked =
+      recurringBlockOverlaps(
+        date,
+        recurringBlock?.start && recurringBlock.end
+          ? recurringBlock
+          : undefined,
+        session.startTime,
+        session.endTime,
+      ) ||
+      settings.blockedPeriods.some((period) => {
+        if (period.date !== dateValue || !period.start || !period.end)
+          return false;
+        return overlaps(
+          start,
+          end,
+          atTime(date, period.start),
+          atTime(date, period.end),
+        );
+      });
     const bookedSpaces = bookings.filter(
       (booking) =>
         booking.category === "salon" &&
@@ -228,9 +264,11 @@ export function getAvailableSlots(
     )
   )
     return [];
-  const fullDayBlock = settings.blockedPeriods.some(
-    (block) => block.date === format(date, "yyyy-MM-dd") && !block.start,
-  );
+  const recurringBlock = recurringBlockForDate(date, settings.recurringBlocks);
+  const fullDayBlock =
+    settings.blockedPeriods.some(
+      (block) => block.date === format(date, "yyyy-MM-dd") && !block.start,
+    ) || Boolean(recurringBlock && !recurringBlock.start && !recurringBlock.end);
   if (fullDayBlock) return [];
 
   const slots: string[] = [];
@@ -249,20 +287,29 @@ export function getAvailableSlots(
       cursor,
       duration + settings.bufferMinutes,
     );
-    const blocked = settings.blockedPeriods.some((period: BlockedPeriod) => {
-      if (
-        period.date !== format(date, "yyyy-MM-dd") ||
-        !period.start ||
-        !period.end
-      )
-        return false;
-      return overlaps(
-        cursor,
-        appointmentEnd,
-        atTime(date, period.start),
-        atTime(date, period.end),
-      );
-    });
+    const blocked =
+      recurringBlockOverlaps(
+        date,
+        recurringBlock?.start && recurringBlock.end
+          ? recurringBlock
+          : undefined,
+        format(cursor, "HH:mm"),
+        format(appointmentEnd, "HH:mm"),
+      ) ||
+      settings.blockedPeriods.some((period: BlockedPeriod) => {
+        if (
+          period.date !== format(date, "yyyy-MM-dd") ||
+          !period.start ||
+          !period.end
+        )
+          return false;
+        return overlaps(
+          cursor,
+          appointmentEnd,
+          atTime(date, period.start),
+          atTime(date, period.end),
+        );
+      });
     const booked = bookings.some((booking) => {
       if (
         booking.date !== format(date, "yyyy-MM-dd") ||

@@ -21,13 +21,13 @@ Policy acknowledgement precedes Category → Service → Schedule → Details �
 
 The ordinary schedule is typed source configuration: Africa/Lagos, Monday–Saturday, 09:00–18:00; Sunday closed. Salon has three three-hour sessions with capacity three. Trichology keeps duration-aware start times in 30-minute intervals.
 
-In Firebase mode, an invisible Anonymous Authentication session owns each public booking. Availability reads only non-sensitive deterministic lock and operational-exception documents. A Firebase Functions v2 backend rechecks the active service, policies, authoritative payment settings, blocks, capacity override and every lock before atomically creating a private provisional booking and its lock(s). Online-payment holds default to 15 minutes; expired provisional locks are reclaimable transactionally, so correctness does not depend on cleanup.
+In Firebase mode, an invisible Anonymous Authentication session owns each public booking. Availability reads only non-sensitive deterministic lock and operational-exception documents, including customer-facing recurring weekday closures. A Firebase Functions v2 backend rechecks the active service, policies, authoritative payment settings, dated and recurring blocks, capacity override and every lock before atomically creating a private provisional booking and its lock(s). Online-payment holds default to 15 minutes; expired provisional locks are reclaimable transactionally, so correctness does not depend on cleanup.
 
 Salon lock IDs are `{date}_{sessionId}_seat-1` through `seat-3`. Trichology locks each required unit as `{date}_{HH-MM}`, including the configured buffer. Server-controlled cancellation releases locks; completion and no-show preserve historical occupancy.
 
 Production payment uses Paystack Redirect Checkout initialized by Firebase Functions. Amounts are recalculated in integer kobo; callbacks never confirm payment; the signed webhook and callback verification share one idempotent finalization transaction. Full payment, configured deposits and owner-approved pay-at-clinic are supported. No Paystack secret ships to the browser. See [Paystack setup](docs/PAYSTACK_SETUP.md).
 
-The official public retail destination is the [Tamlois Invenie Storefront](https://app.invenie.com/store/tamlois). Owner-authenticated Firebase Functions currently synchronize the existing safe Firestore product cache; the homepage and `/shop` read visible cached products while shopping actions open Invenie. Tamlois presentation overrides survive synchronization, and the site has no local retail cart or retail-order system. See [storefront setup](docs/PAYSTACK_STOREFRONT_SETUP.md).
+The official public retail destination is the [Tamlois Invenie Storefront](https://app.invenie.com/store/tamlois). The owner manages up to four featured products in Firestore from Admin Products; the homepage and `/shop` read those records and open their Invenie links. A single Firestore setting shows or hides every product price. The site has no local retail cart or retail-order system. See [featured product setup](docs/FEATURED_PRODUCTS.md).
 
 ## Admin authentication
 
@@ -69,7 +69,7 @@ Java 21 is required for Firestore emulator tests. Production Functions require t
 - [Architecture](docs/ARCHITECTURE.md)
 - [Firebase setup](docs/FIREBASE_SETUP.md)
 - [Paystack setup](docs/PAYSTACK_SETUP.md)
-- [Paystack Storefront setup](docs/PAYSTACK_STOREFRONT_SETUP.md)
+- [Featured product setup](docs/FEATURED_PRODUCTS.md)
 - [Manual setup and handover](docs/MANUAL_SETUP_AND_HANDOVER.md)
 - [Design system](docs/DESIGN_SYSTEM.md)
 - [Gallery workflow](docs/GALLERY_WORKFLOW.md)

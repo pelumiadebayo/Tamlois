@@ -32,7 +32,8 @@ Firestore stores exceptions, not the normal week.
 ## Firestore model
 
 - `services/{serviceId}`: owner-managed catalogue; only active, non-archived records are public.
-- `productsCache/{productId}`: safe Paystack-derived display cache. Public queries include `visible == true`; only the owner can edit presentation fields. Trusted Functions own source identity, name, description, price, currency, availability and media fields.
+- `products/{slot-1..slot-4}`: public featured product cards; only the owner may write.
+- `productSettings/homepage`: public global product-price visibility setting; only the owner may write.
 - `commerceSyncState/paystack`: owner-only synchronization lock, result counters, last successful time and safe error text.
 - `productSyncDetails/{productId}`: reserved owner-only operational detail; never exposed publicly.
 - `bookingPolicies/{policyId}`: publicly readable title/summary records ordered by `displayOrder`; owner-only create, versioned edit, reorder and permanent delete. There is no visibility or archive state.
@@ -42,6 +43,7 @@ Firestore stores exceptions, not the normal week.
   units also contain the bounded `publicReason` displayed on the customer
   calendar; timed blocks do not expose their reason here.
 - `blockedPeriodDetails/{groupId}`: owner-only complete reason and original range.
+- `recurringAvailabilityBlocks/weekday-{0..6}`: public, display-safe Sunday-through-Saturday closure schedule. Optional `start` and `end` fields define a timed closure; omitting both closes the full day. Fixed IDs permit at most one active rule per weekday; only the owner can write or remove one.
 - `capacityOverrides/{date_session}`: non-sensitive capacity 0–3.
 - `capacityOverrideDetails/{id}`: owner-only reason.
 - `businessSettings/booking`: owner-only authoritative address and validated payment/hold configuration.
@@ -51,9 +53,9 @@ Firestore stores exceptions, not the normal week.
 
 Collections appear only after their first write. Production is not seeded. Gallery is not a Firestore collection.
 
-## Product synchronization
+## Featured products
 
-Owner-authenticated Firebase callable Functions use the server-only Paystack secret and official Product/Storefront APIs. Full sync is paginated, retryable and protected by an expiring lock. New records start hidden; existing source fields update without replacing title, summary, image, category, featured, visibility or order overrides. Items absent from the Storefront response become `missing-from-paystack` rather than being deleted. Public pages keep last-known-good data during API failures. Checkout remains external to Paystack Storefront; Tamlois stores no retail orders or card data.
+The owner manages at most four public `products` documents directly through Admin Products. Fixed document IDs (`slot-1` through `slot-4`) make the limit enforceable in Firestore Rules. The browser resizes uploads and converts them to bounded WebP data URLs stored with each display-safe product record; the image field is exempt from indexing. Each record also contains its Invenie link. `productSettings/homepage` controls whether every product price is shown. The homepage and shop read these records directly; Tamlois stores no retail orders or card data.
 
 The booking route loads every policy and fails closed when none exist. Acceptance records a bundle version plus an ordered copy of each policy's ID, title, summary and numeric version. Immediately before final submission, the route reloads the policy collection; changed or deleted policies invalidate stale consent and return the customer to policy review. Deleting a policy never traverses or rewrites historical bookings.
 
@@ -61,9 +63,9 @@ Booking creation reads `publicBookingSettings/current` inside the same transacti
 
 ## Capacity algorithms
 
-Salon availability reads the three deterministic seats for each session. A transaction selects the first available permitted seat after re-reading the service, relevant block units and deterministic capacity override. The booking and one seat lock are written together. Firestore retries conflicts; the fourth simultaneous booking sees all three seats and fails with `SESSION_FULL`.
+Salon availability reads the three deterministic seats for each session. A transaction selects the first available permitted seat after re-reading the service, the matching recurring weekday rule, relevant block units and deterministic capacity override. The booking and one seat lock are written together. Firestore retries conflicts; the fourth simultaneous booking sees all three seats and fails with `SESSION_FULL`.
 
-Trichology availability calculates every required 30-minute unit for duration plus buffer. A transaction re-reads all relevant block units and locks, then writes the booking and every lock together. Any overlap fails with `SLOT_UNAVAILABLE`; no partial lock set is committed.
+Trichology availability calculates every required 30-minute unit for duration plus buffer. A transaction re-reads the matching recurring weekday rule plus all relevant block units and locks, then writes the booking and every lock together. Any recurring closure or overlap fails with `SLOT_UNAVAILABLE`; no partial lock set is committed.
 
 Booking IDs and references are generated once per draft and reused for retry idempotency. There are no payment holds. Admin cancellation updates the booking, deletes its future locks and adds an audit event atomically. Rescheduling claims new locks, updates the snapshot and releases old locks in one transaction. Completion and no-show retain locks.
 

@@ -1,11 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Search, ShieldCheck } from "lucide-react";
 import { SEO } from "../components/SEO";
 import { EmptyState, ProductCard } from "../components/Cards";
 import { StorefrontLink } from "../components/StorefrontLink";
 import { analytics, storefrontAnalyticsProperties } from "../lib/analytics";
 import { useProducts } from "../hooks/useProducts";
-import { productTitle, publicProducts } from "../commerce/products";
 
 const storefrontBenefits = [
   "Current Tamlois product selection and availability",
@@ -51,38 +50,17 @@ export function ProductLoadState({
 }
 
 export default function ShopPage() {
-  const { products, state, retry } = useProducts();
+  const { products, showPrices, state, retry } = useProducts();
   const [search, setSearch] = useState("");
-  const [category, setCategory] = useState("all");
-  const [featuredOnly, setFeaturedOnly] = useState(false);
   useEffect(() => {
     analytics.track(
       "shop_page_viewed",
       storefrontAnalyticsProperties("shop", "page"),
     );
   }, []);
-  const ordered = publicProducts(products);
-  const categories = useMemo(
-    () =>
-      [
-        ...new Set(
-          ordered
-            .map((product) => product.category)
-            .filter(Boolean) as string[],
-        ),
-      ].sort(),
-    [ordered],
-  );
-  const filtered = ordered.filter((product) => {
+  const filtered = products.filter((product) => {
     const query = search.trim().toLowerCase();
-    return (
-      (!query ||
-        `${productTitle(product)} ${product.sourceDescription}`
-          .toLowerCase()
-          .includes(query)) &&
-      (category === "all" || product.category === category) &&
-      (!featuredOnly || product.featured)
-    );
+    return !query || product.name.toLowerCase().includes(query);
   });
   return (
     <>
@@ -135,7 +113,7 @@ export default function ShopPage() {
           <h2 id="shop-products-title" className="section-title">
             Shop products
           </h2>
-          <div className="mt-7 grid gap-3 rounded-[14px] border border-[var(--line)] bg-white p-4 md:grid-cols-[1fr_220px_auto]">
+          <div className="mt-7 rounded-[14px] border border-[var(--line)] bg-white p-4">
             <label className="relative">
               <span className="sr-only">Search products</span>
               <Search
@@ -150,39 +128,17 @@ export default function ShopPage() {
                 placeholder="Search products"
               />
             </label>
-            <label>
-              <span className="sr-only">Product category</span>
-              <select
-                className="control"
-                value={category}
-                onChange={(event) => setCategory(event.target.value)}
-              >
-                <option value="all">All categories</option>
-                {categories.map((item) => (
-                  <option key={item}>{item}</option>
-                ))}
-              </select>
-            </label>
-            <label className="flex min-h-12 items-center gap-3 px-2 text-sm font-semibold">
-              <input
-                type="checkbox"
-                checked={featuredOnly}
-                onChange={(event) => setFeaturedOnly(event.target.checked)}
-                className="size-5 accent-[var(--color-commerce-primary)]"
-              />
-              Featured only
-            </label>
           </div>
           <ProductLoadState state={state} retry={retry} />
           {state === "ready" && filtered.length === 0 && (
             <EmptyState
               title={
-                ordered.length
+                products.length
                   ? "No matching products"
                   : "Products are coming soon"
               }
               text={
-                ordered.length
+                products.length
                   ? "Try a different search or filter."
                   : "Visit the official Invenie Storefront for current Tamlois products."
               }
@@ -202,6 +158,7 @@ export default function ShopPage() {
                   key={product.id}
                   product={product}
                   sourcePage="shop"
+                  showPrice={showPrices}
                 />
               ))}
             </div>

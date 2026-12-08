@@ -1,19 +1,31 @@
 import { useCallback, useEffect, useState } from "react";
-import { commerceProvider } from "../commerce/provider";
-import type { TamloisProduct } from "../types";
+import { featuredProductRepository } from "../repositories/featuredProductRepository";
+import type { FeaturedProduct } from "../types";
 
 export function useProducts() {
-  const [products, setProducts] = useState<TamloisProduct[]>([]);
+  const [products, setProducts] = useState<FeaturedProduct[]>([]);
+  const [showPrices, setShowPrices] = useState(true);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const load = useCallback(async () => {
     setState("loading");
     try {
-      setProducts(await commerceProvider.listPublicProducts());
+      const [nextProducts, settings] = await Promise.all([
+        featuredProductRepository.list(),
+        featuredProductRepository.getSettings(),
+      ]);
+      setProducts(nextProducts);
+      setShowPrices(settings.showPrices);
       setState("ready");
     } catch {
       setState("error");
     }
   }, []);
   useEffect(() => void load(), [load]);
-  return { products, state, retry: load, isDemo: commerceProvider.isDemo };
+  return {
+    products,
+    showPrices,
+    state,
+    retry: load,
+    isDemo: featuredProductRepository.isDemo,
+  };
 }

@@ -33,7 +33,6 @@ import { commerceConfig } from "../config/commerce";
 import { publicHomeContent } from "../repositories/homeContentRepository";
 import type { HomeOffering } from "../types";
 import { useProducts } from "../hooks/useProducts";
-import { publicProducts } from "../commerce/products";
 import {
   ChristmasAnnouncement,
   christmasTheme,
@@ -113,7 +112,12 @@ function HomeConcernsSection() {
 
 export default function Home() {
   const { services } = useServices();
-  const { products, state: productState, retry: retryProducts } = useProducts();
+  const {
+    products,
+    showPrices,
+    state: productState,
+    retry: retryProducts,
+  } = useProducts();
   const [announcement, setAnnouncement] = useState("");
   const [offerings, setOfferings] = useState<HomeOffering[]>(homeOfferings);
   useEffect(() => {
@@ -128,7 +132,7 @@ export default function Home() {
   const featured = services
     .filter((service) => service.active && service.type !== "package")
     .slice(0, 4);
-  const featuredProducts = publicProducts(products, true);
+  const featuredProducts = products.slice(0, 4);
   return (
     <>
       <SEO
@@ -213,17 +217,15 @@ export default function Home() {
               <h2 id="featured-products-title" className="section-title">
                 Care continues at home
               </h2>
-              <p className="lede mt-4">
-                Explore three featured Tamlois hair and scalp-care products.
-                Current availability and checkout are available through the
-                Tamlois Invenie Storefront.
+             <p className="lede mt-4">
+                Explore hair and scalp-care products.
               </p>
             </div>
             <a href={commerceConfig.storefrontUrl || "https://app.invenie.com/store/tamlois"} target="_blank" rel="noopener noreferrer" className="commerce-link inline-flex min-h-11 items-center gap-2 font-bold">Shop all products <ArrowRight size={18} /></a>
           </div>
-          {productState === "loading" && <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-label="Loading featured products">{[1, 2, 3].map((item) => <div key={item} className="aspect-[4/5] animate-pulse rounded-[14px] bg-[var(--forest-100)]" />)}</div>}
+          {productState === "loading" && <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3" role="status" aria-label="Loading featured products">{[1, 2, 3,4].map((item) => <div key={item} className="aspect-[4/5] animate-pulse rounded-[14px] bg-[var(--forest-100)]" />)}</div>}
           {productState === "error" && <div className="surface mt-8 p-6" role="alert"><p>Products could not be loaded right now.</p><button className="btn btn-secondary mt-4" onClick={() => void retryProducts()}>Retry</button></div>}
-          {productState === "ready" && featuredProducts.length > 0 && <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">{featuredProducts.map((product) => <ProductCard key={product.id} product={product} sourcePage="home" />)}</div>}
+          {productState === "ready" && featuredProducts.length > 0 && <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">{featuredProducts.map((product) => <ProductCard key={product.id} product={product} sourcePage="home" showPrice={showPrices} />)}</div>}
           {productState === "ready" && featuredProducts.length === 0 && <p className="mt-8 text-sm text-[var(--muted)]">Featured products are being prepared. Visit the official Storefront to see current availability.</p>}
         </div>
       </section>

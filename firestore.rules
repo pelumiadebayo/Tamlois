@@ -1,11 +1,14 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Data model: services, bookingPolicies and visible productsCache records are public; bookings
+    // Data model: services, bookingPolicies and the four products records are public; bookings
     // contain private customer data and immutable accepted-policy snapshots;
     // bookingLocks contain only non-sensitive deterministic capacity units.
     // Full-day blockedPeriods may also repeat one bounded, customer-facing
     // closure reason; private block details and auditLogs remain owner-only.
+    // recurringAvailabilityBlocks/weekday-{0..6} contains a public weekday,
+    // bounded reason, optional HH:mm start/end pair and server timestamps.
+    // The fixed ID and weekday are immutable; only the owner may write it.
     // businessSettings/booking and publicBookingSettings/current contain:
     //   address: non-empty string, at most 500 characters
     //   payment: strict map of enabled/default modes, percentage/fixed deposit,
@@ -102,51 +105,39 @@ service cloud.firestore {
         (!('featured' in data) || data.featured is bool);
     }
 
-    function validProduct(data, id) {
+    // products/{slot-1..slot-4}: public, non-PII homepage products.
+    // Required fields: id/name/imageUrl/productUrl strings, price number,
+    // displayOrder integer, and server-managed createdAt/updatedAt timestamps.
+    // imageUrl is either a bounded legacy HTTPS/site path or a browser-
+    // optimized WebP data URL no larger than 300,000 characters.
+    // productSettings/homepage: public showPrices boolean and updatedAt timestamp.
+    function validFeaturedProduct(data, id) {
       return data.keys().hasAll([
-          'id', 'paystackProductId', 'paystackProductCode', 'paystackStorefrontSlug',
-          'paystackProductUrl', 'sourceName', 'sourceDescription', 'sourcePrice',
-          'currency', 'sourceAvailable', 'displayTitle', 'displaySummary',
-          'displayImageUrl', 'imageAlt', 'category', 'featured', 'visible',
-          'displayOrder', 'syncStatus', 'createdAt', 'updatedAt'
+          'id', 'name', 'price', 'imageUrl', 'productUrl', 'displayOrder',
+          'createdAt', 'updatedAt'
         ]) && data.keys().hasOnly([
-          'id', 'paystackProductId', 'paystackProductCode', 'paystackStorefrontSlug',
-          'paystackProductUrl', 'sourceName', 'sourceDescription', 'sourcePrice',
-          'currency', 'sourceImageUrl', 'sourceAvailable', 'sourceQuantity',
-          'displayTitle', 'displaySummary', 'displayImageUrl', 'imageAlt', 'category',
-          'featured', 'visible', 'displayOrder', 'syncStatus', 'lastSyncedAt',
+          'id', 'name', 'price', 'imageUrl', 'productUrl', 'displayOrder',
           'createdAt', 'updatedAt'
         ]) &&
-        data.id == id && data.id is string && data.id.size() > 0 && data.id.size() <= 128 &&
-        data.paystackProductId is string && data.paystackProductId.size() > 0 && data.paystackProductId.size() <= 128 &&
-        data.paystackProductCode is string && data.paystackProductCode.size() > 0 && data.paystackProductCode.size() <= 128 &&
-        data.paystackStorefrontSlug == 'tamls' &&
-        data.paystackProductUrl is string && data.paystackProductUrl.matches('^https://paystack[.]shop/tamls.*') && data.paystackProductUrl.size() <= 500 &&
-        data.sourceName is string && data.sourceName.size() > 0 && data.sourceName.size() <= 300 &&
-        data.sourceDescription is string && data.sourceDescription.size() <= 5000 &&
-        data.sourcePrice is number && data.sourcePrice >= 0 && data.sourcePrice <= 50000000 && data.currency == 'NGN' &&
-        data.sourceAvailable is bool &&
-        (!('sourceQuantity' in data) || (data.sourceQuantity is number && data.sourceQuantity >= 0)) &&
-        (!('sourceImageUrl' in data) || (data.sourceImageUrl is string && data.sourceImageUrl.matches('^https://.*') && data.sourceImageUrl.size() <= 2048)) &&
-        data.displayTitle is string && data.displayTitle.size() <= 300 &&
-        data.displaySummary is string && data.displaySummary.size() <= 1000 &&
-        data.displayImageUrl is string && data.displayImageUrl.size() <= 2048 &&
-        (data.displayImageUrl == '' || data.displayImageUrl.matches('^https://.*')) &&
-        data.imageAlt is string && data.imageAlt.size() > 0 && data.imageAlt.size() <= 300 &&
-        data.category is string && data.category.size() <= 100 &&
-        data.featured is bool && data.visible is bool &&
-        data.displayOrder is int && data.displayOrder >= 0 && data.displayOrder <= 10000 &&
-        data.syncStatus in ['synced', 'manual-review', 'sync-error', 'missing-from-paystack'] &&
-        data.createdAt is timestamp && data.updatedAt is timestamp &&
-        (!('lastSyncedAt' in data) || data.lastSyncedAt is timestamp);
+        id in ['slot-1', 'slot-2', 'slot-3', 'slot-4'] &&
+        data.id == id && data.id is string && data.id.size() == 6 &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
+        data.price is number && data.price >= 0 && data.price <= 50000000 &&
+        data.imageUrl is string && data.imageUrl.size() > 0 &&
+        ((data.imageUrl.size() <= 2048 &&
+            (data.imageUrl.matches('^https://.*') || data.imageUrl.matches('^/.*'))) ||
+          (data.imageUrl.size() <= 300000 &&
+            data.imageUrl.matches('^data:image/webp;base64,[A-Za-z0-9+/=]+$'))) &&
+        data.productUrl is string && data.productUrl.size() > 0 && data.productUrl.size() <= 500 &&
+        data.productUrl.matches('^https://app[.]invenie[.]com/.*') &&
+        data.displayOrder is int && data.displayOrder >= 1 && data.displayOrder <= 4 &&
+        data.createdAt is timestamp && data.updatedAt is timestamp;
     }
 
-    function validProductPresentationUpdate(data, id) {
-      return validProduct(data, id) && validUpdateTimestamps(data) &&
-        data.diff(resource.data).affectedKeys().hasOnly([
-          'displayTitle', 'displaySummary', 'displayImageUrl', 'imageAlt',
-          'category', 'featured', 'visible', 'displayOrder', 'updatedAt'
-        ]);
+    function validProductSettings(data) {
+      return data.keys().hasAll(['showPrices', 'updatedAt']) &&
+        data.keys().hasOnly(['showPrices', 'updatedAt']) &&
+        data.showPrices is bool && data.updatedAt is timestamp;
     }
 
     function validCustomer(data) {
@@ -344,6 +335,28 @@ service cloud.firestore {
         ((!('start' in data) && !('end' in data)) || (validTime(data.start) && validTime(data.end) && data.start < data.end)) &&
         (!('sessionId' in data) || data.sessionId in ['morning', 'afternoon', 'evening']);
     }
+    // recurringAvailabilityBlocks contains only customer-facing weekday
+    // closure schedules. Optional start/end fields form a time range; omitting
+    // both means full day. It never contains private notes or customer data.
+    function validRecurringAvailabilityBlock(data, id) {
+      return data.keys().hasAll([
+          'id', 'weekday', 'reason', 'createdAt', 'updatedAt'
+        ]) && data.keys().hasOnly([
+          'id', 'weekday', 'reason', 'start', 'end', 'createdAt', 'updatedAt'
+        ]) &&
+        id in ['weekday-0', 'weekday-1', 'weekday-2', 'weekday-3', 'weekday-4', 'weekday-5', 'weekday-6'] &&
+        data.id == id && data.weekday is int && data.weekday >= 0 && data.weekday <= 6 &&
+        ((id == 'weekday-0' && data.weekday == 0) ||
+          (id == 'weekday-1' && data.weekday == 1) ||
+          (id == 'weekday-2' && data.weekday == 2) ||
+          (id == 'weekday-3' && data.weekday == 3) ||
+          (id == 'weekday-4' && data.weekday == 4) ||
+          (id == 'weekday-5' && data.weekday == 5) ||
+          (id == 'weekday-6' && data.weekday == 6)) &&
+        data.reason is string && data.reason.size() > 0 && data.reason.size() <= 160 &&
+        ((!('start' in data) && !('end' in data)) ||
+          (validTime(data.start) && validTime(data.end) && data.start < data.end));
+    }
     function validCapacityOverride(data, id) {
       return data.keys().hasAll(['id', 'date', 'sessionId', 'capacity', 'createdAt', 'updatedAt']) &&
         data.keys().hasOnly(['id', 'date', 'sessionId', 'capacity', 'createdAt', 'updatedAt']) &&
@@ -388,15 +401,23 @@ service cloud.firestore {
         data.updatedAt is timestamp && data.updatedAt == request.time;
     }
 
-    match /productsCache/{id} {
-      allow get, list: if isAdmin() || resource.data.visible == true;
-      // Trusted Admin SDK Functions create source records. Owner clients may
-      // update presentation fields only; Paystack price and stock stay immutable.
-      allow create, delete: if false;
-      allow update: if isAdmin() && validProductPresentationUpdate(request.resource.data, id);
+    match /products/{id} {
+      allow get, list: if true;
+      allow create: if isAdmin() && validFeaturedProduct(request.resource.data, id) &&
+        validCreateTimestamps(request.resource.data);
+      allow update: if isAdmin() && validFeaturedProduct(request.resource.data, id) &&
+        request.resource.data.id == resource.data.id &&
+        validUpdateTimestamps(request.resource.data);
+      allow delete: if isAdmin();
     }
-    match /commerceSyncState/{id} { allow read: if isAdmin(); allow write: if false; }
-    match /productSyncDetails/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /productSettings/{id} {
+      allow get: if id == 'homepage';
+      allow list: if false;
+      allow create, update: if id == 'homepage' && isAdmin() &&
+        validProductSettings(request.resource.data) &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
 
     match /services/{id} {
       allow get, list: if isAdmin() || (resource.data.active == true && resource.data.archived == false);
@@ -442,6 +463,18 @@ service cloud.firestore {
       allow read: if isAdmin();
       allow create: if isAdmin() && validBlockDetail(request.resource.data, id) && validCreateTimestamps(request.resource.data);
       allow update: if isAdmin() && validBlockDetail(request.resource.data, id) && validUpdateTimestamps(request.resource.data);
+      allow delete: if isAdmin();
+    }
+    match /recurringAvailabilityBlocks/{id} {
+      allow get, list: if true;
+      allow create: if isAdmin() &&
+        validRecurringAvailabilityBlock(request.resource.data, id) &&
+        validCreateTimestamps(request.resource.data);
+      allow update: if isAdmin() &&
+        validRecurringAvailabilityBlock(request.resource.data, id) &&
+        request.resource.data.id == resource.data.id &&
+        request.resource.data.weekday == resource.data.weekday &&
+        validUpdateTimestamps(request.resource.data);
       allow delete: if isAdmin();
     }
     match /capacityOverrides/{id} {

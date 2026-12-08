@@ -19,6 +19,7 @@ import {
   MAX_HOLD_MINUTES,
   OWNER_UID,
   calculatePayableAmountKobo,
+  dayOfWeekForDate,
   endTime,
   internalBookingReference,
   nairaToKobo,
@@ -961,7 +962,7 @@ async function allocateSlot(
       const unit = id.slice(-5).replace("-", ":");
       return unit >= session.startTime && unit < session.endTime;
     });
-    const [blockSnapshots, capacitySnapshot, seatSnapshots] =
+    const [blockSnapshots, capacitySnapshot, seatSnapshots, recurringSnapshot] =
       await Promise.all([
         Promise.all(
           blockIds.map((id) =>
@@ -976,8 +977,19 @@ async function allocateSlot(
             transaction.get(firestore.doc(`bookingLocks/${id}`)),
           ),
         ),
+        transaction.get(
+          firestore.doc(
+            `recurringAvailabilityBlocks/weekday-${dayOfWeekForDate(date)}`,
+          ),
+        ),
       ]);
-    if (blockSnapshots.some((snapshot) => snapshot.exists))
+    if (
+      recurringBlockOverlaps(
+        recurringSnapshot.exists ? recurringSnapshot.data() : undefined,
+        session.startTime,
+        session.endTime,
+      ) || blockSnapshots.some((snapshot) => snapshot.exists)
+    )
       throw new PaymentServiceError(
         "SLOT_UNAVAILABLE",
         "That Salon session is blocked.",
@@ -1001,15 +1013,29 @@ async function allocateSlot(
   }
 
   const ids = trichologyLockIds(date, startTime, totalDuration);
-  const [locks, blocks] = await Promise.all([
+  const [locks, blocks, recurringSnapshot] = await Promise.all([
     Promise.all(
       ids.map((id) => transaction.get(firestore.doc(`bookingLocks/${id}`))),
     ),
     Promise.all(
       ids.map((id) => transaction.get(firestore.doc(`blockedPeriods/${id}`))),
     ),
+    transaction.get(
+      firestore.doc(
+        `recurringAvailabilityBlocks/weekday-${dayOfWeekForDate(date)}`,
+      ),
+    ),
   ]);
-  if (blocks.some((snapshot) => snapshot.exists))
+  if (
+    recurringBlockOverlaps(
+      recurringSnapshot.exists ? recurringSnapshot.data() : undefined,
+      startTime,
+      endTime(
+        startTime,
+        totalDuration + BUSINESS_SCHEDULE.appointmentBufferMinutes,
+      ),
+    ) || blocks.some((snapshot) => snapshot.exists)
+  )
     throw new PaymentServiceError(
       "SLOT_UNAVAILABLE",
       "That appointment time is blocked.",
@@ -1023,6 +1049,18 @@ async function allocateSlot(
     lockIds: ids,
     endTime: endTime(startTime, totalDuration),
   };
+}
+
+function recurringBlockOverlaps(
+  data: DocumentData | undefined,
+  startTime: string,
+  endTime: string,
+) {
+  if (!data) return false;
+  const start = typeof data.start === "string" ? data.start : undefined;
+  const end = typeof data.end === "string" ? data.end : undefined;
+  if (!start || !end) return true;
+  return start < endTime && end > startTime;
 }
 
 function isActiveLock(data: DocumentData | undefined, now: Date) {

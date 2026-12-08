@@ -63,6 +63,7 @@ import {
   endTime,
   getAvailableSlots,
   getSalonSessionAvailability,
+  recurringBlockForDate,
   salonSessionForTime,
 } from "../lib/availability";
 import { publicBookingConfiguration } from "../repositories/bookingConfigurationRepository";
@@ -937,6 +938,16 @@ function SalonScheduleStep({
             const localFullDayBlock = settings.blockedPeriods.find(
               (block) => block.date === value && !block.start && !block.end,
             );
+            const localRecurringBlock = recurringBlockForDate(
+              day,
+              settings.recurringBlocks,
+            );
+            const localFullDayRecurringBlock =
+              localRecurringBlock &&
+              !localRecurringBlock.start &&
+              !localRecurringBlock.end
+                ? localRecurringBlock
+                : undefined;
             const remoteDay = monthCapacity?.[value];
             const remaining = firebaseEnabled
               ? remoteDay?.remaining ?? 0
@@ -951,7 +962,7 @@ function SalonScheduleStep({
             const capacityVerified = !firebaseEnabled || monthCapacity !== null;
             const status: SalonMonthAvailabilityDay["status"] = firebaseEnabled
               ? remoteDay?.status ?? "unavailable"
-              : localFullDayBlock
+              : localFullDayBlock || localFullDayRecurringBlock
                 ? "blocked"
                 : remaining > 0
                   ? "available"
@@ -960,7 +971,8 @@ function SalonScheduleStep({
                     : "booked";
             const blockReason = firebaseEnabled
               ? remoteDay?.reason
-              : localFullDayBlock?.reason;
+              : localFullDayBlock?.reason ??
+                localFullDayRecurringBlock?.reason;
             const isAlertStatus = status === "blocked" || status === "booked";
             const availabilityText = !capacityVerified
               ? "Checking availability"

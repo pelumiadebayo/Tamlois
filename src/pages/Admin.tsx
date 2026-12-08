@@ -38,6 +38,7 @@ import { SEO } from "../components/SEO";
 import { StorefrontLink } from "../components/StorefrontLink";
 import { commerceConfig } from "../config/commerce";
 import { currency, formatDuration } from "../lib/booking";
+import { lagosDateKey } from "../lib/bookingCapacity";
 import { defaultSettings } from "../lib/availability";
 import {
   isValidServiceImage,
@@ -68,6 +69,7 @@ import type {
   BookingStatus,
   BusinessSettings,
   IntakeQuestion,
+  RecurringAvailabilityBlock,
   Service,
   ServiceExtra,
 } from "../types";
@@ -1744,23 +1746,34 @@ export function AdminBookingsPage() {
 export function AdminAvailabilityPage() {
   const [settings, setSettings] = useState<BusinessSettings>(defaultSettings);
   const [blocks, setBlocks] = useState<BlockedPeriod[]>([]);
+  const [recurringBlocks, setRecurringBlocks] = useState<
+    RecurringAvailabilityBlock[]
+  >([]);
+  const [blockTarget, setBlockTarget] = useState<"date" | "weekdays">("date");
+  const [recurrenceScope, setRecurrenceScope] = useState<
+    "this-month" | "all-months"
+  >("this-month");
+  const [selectedWeekdays, setSelectedWeekdays] = useState<number[]>([]);
   const [date, setDate] = useState("");
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [reason, setReason] = useState("");
   const [savingBlock, setSavingBlock] = useState(false);
   const [blockError, setBlockError] = useState("");
+  const [blockNotice, setBlockNotice] = useState("");
   useEffect(() => {
     availabilityRepository
       .getAdmin()
-      .then(({ settings: next, blocks: nextBlocks }) => {
+      .then(({ settings: next, blocks: nextBlocks, recurringBlocks: nextRecurring }) => {
         setSettings(next);
         setBlocks(nextBlocks);
+        setRecurringBlocks(nextRecurring);
       });
   }, []);
   async function save(event: React.FormEvent) {
     event.preventDefault();
     setBlockError("");
+    setBlockNotice("");
     if (Boolean(start) !== Boolean(end)) {
       window.alert(
         "Enter both a start and end time, or leave both blank for a full-day block.",
@@ -1775,6 +1788,14 @@ export function AdminAvailabilityPage() {
       setBlockError("Enter a reason for this booking block.");
       return;
     }
+    if (blockTarget === "weekdays" && selectedWeekdays.length === 0) {
+      setBlockError("Choose at least one weekday to block.");
+      return;
+    }
+    if (blockTarget === "date" && !date) {
+      setBlockError("Choose the date to block.");
+      return;
+    }
     const block = {
       id: crypto.randomUUID(),
       date,
@@ -1784,16 +1805,76 @@ export function AdminAvailabilityPage() {
     };
     setSavingBlock(true);
     try {
-      const next = await availabilityRepository.addBlock(block, {
-        ...settings,
-        blockedPeriods: blocks,
-      });
-      setBlocks(next);
-      setSettings((current) => ({ ...current, blockedPeriods: next }));
-      setDate("");
-      setStart("");
-      setEnd("");
-      setReason("");
+      if (blockTarget === "date") {
+        const next = await availabilityRepository.addBlock(block, {
+          ...settings,
+          blockedPeriods: blocks,
+          recurringBlocks,
+        });
+        setBlocks(next);
+        setSettings((current) => ({ ...current, blockedPeriods: next }));
+        setDate("");
+        setStart("");
+        setEnd("");
+        setReason("");
+        setBlockNotice("The date block was saved.");
+      } else if (recurrenceScope === "all-months") {
+        const next = await availabilityRepository.saveRecurringBlocks(
+          selectedWeekdays,
+          reason.trim(),
+          { ...settings, blockedPeriods: blocks, recurringBlocks },
+          start || undefined,
+          end || undefined,
+        );
+        setRecurringBlocks(next);
+        setSettings((current) => ({ ...current, recurringBlocks: next }));
+        setReason("");
+        setStart("");
+        setEnd("");
+        setSelectedWeekdays([]);
+        setBlockNotice("The recurring weekday blocks were saved for all months.");
+      } else {
+        const today = lagosDateKey();
+        const [year, month, currentDay] = today.split("-").map(Number);
+        const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
+        const candidates: string[] = [];
+        for (let day = currentDay; day <= daysInMonth; day += 1) {
+          const candidate = new Date(Date.UTC(year, month - 1, day));
+          if (!selectedWeekdays.includes(candidate.getUTCDay())) continue;
+          const dateKey = `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+          if (!blocks.some((existing) => existing.date === dateKey))
+            candidates.push(dateKey);
+        }
+        if (candidates.length === 0) {
+          setBlockError(
+            "No remaining matching dates are available in the current month.",
+          );
+          return;
+        }
+        let next = blocks;
+        for (const dateKey of candidates) {
+          next = await availabilityRepository.addBlock(
+            {
+              id: crypto.randomUUID(),
+              date: dateKey,
+              start: start || undefined,
+              end: end || undefined,
+              reason: reason.trim(),
+              kind: start && end ? "time-range" : "all-day",
+            },
+            { ...settings, blockedPeriods: next, recurringBlocks },
+          );
+        }
+        setBlocks(next);
+        setSettings((current) => ({ ...current, blockedPeriods: next }));
+        setReason("");
+        setStart("");
+        setEnd("");
+        setSelectedWeekdays([]);
+        setBlockNotice(
+          `${candidates.length} matching ${candidates.length === 1 ? "date was" : "dates were"} blocked for this month.`,
+        );
+      }
     } catch (error) {
       if (import.meta.env.DEV)
         console.error("Failed to save booking block", error);
@@ -1819,121 +1900,330 @@ export function AdminAvailabilityPage() {
     const next = await availabilityRepository.removeBlock(id, {
       ...settings,
       blockedPeriods: blocks,
+      recurringBlocks,
     });
     setBlocks(next);
     setSettings((current) => ({ ...current, blockedPeriods: next }));
+  }
+  async function removeRecurring(id: string) {
+    const next = await availabilityRepository.removeRecurringBlock(id, {
+      ...settings,
+      blockedPeriods: blocks,
+      recurringBlocks,
+    });
+    setRecurringBlocks(next);
+    setSettings((current) => ({ ...current, recurringBlocks: next }));
   }
   return (
     <>
       <AdminHeading
         title="Availability"
-        text="Manage dated closures and partial-day exceptions to the source-controlled schedule."
+        text="Manage dated closures, partial-day exceptions and recurring weekday blocks."
       />
       <div className="grid gap-7 xl:grid-cols-[.8fr_1.2fr]">
         <form onSubmit={save} className="surface h-fit p-5">
           <h2 className="font-bold">Add a block</h2>
           <div className="mt-5 grid gap-4">
-            <div className="field">
-              <label>Date</label>
-              <input
-                aria-label="Date"
-                type="date"
-                required
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
+            <fieldset>
+              <legend className="text-sm font-bold">What should be blocked?</legend>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {(
+                  [
+                    ["date", "A specific date"],
+                    ["weekdays", "Weekdays"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <label
+                    className="flex min-h-12 cursor-pointer items-center gap-3 rounded-[12px] border border-[var(--line)] px-4 text-sm font-bold"
+                    key={value}
+                  >
+                    <input
+                      type="radio"
+                      name="block-target"
+                      value={value}
+                      checked={blockTarget === value}
+                      onChange={() => {
+                        setBlockTarget(value);
+                        setBlockError("");
+                        setBlockNotice("");
+                      }}
+                    />
+                    {label}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+
+            {blockTarget === "date" ? (
               <div className="field">
-                <label>Start (optional)</label>
+                <label>Date (required)</label>
                 <input
-                  aria-label="Start (optional)"
-                  type="time"
-                  value={start}
-                  onChange={(e) => setStart(e.target.value)}
+                  aria-label="Date"
+                  type="date"
+                  required
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
                 />
               </div>
-              <div className="field">
-                <label>End (optional)</label>
-                <input
-                  aria-label="End (optional)"
-                  type="time"
-                  value={end}
-                  onChange={(e) => setEnd(e.target.value)}
-                />
+            ) : (
+              <>
+                <fieldset>
+                  <legend className="text-sm font-bold">
+                    Choose weekdays (required)
+                  </legend>
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {[
+                      [0, "Sunday"],
+                      [1, "Monday"],
+                      [2, "Tuesday"],
+                      [3, "Wednesday"],
+                      [4, "Thursday"],
+                      [5, "Friday"],
+                      [6, "Saturday"],
+                    ].map(([weekday, label]) => (
+                      <label
+                        className="flex min-h-11 cursor-pointer items-center gap-2 rounded-[10px] border border-[var(--line)] px-3 text-sm"
+                        key={weekday}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedWeekdays.includes(
+                            weekday as number,
+                          )}
+                          onChange={(event) =>
+                            setSelectedWeekdays((current) =>
+                              event.target.checked
+                                ? [...current, weekday as number].sort()
+                                : current.filter(
+                                    (item) => item !== weekday,
+                                  ),
+                            )
+                          }
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+                <fieldset>
+                  <legend className="text-sm font-bold">
+                    How long should this apply?
+                  </legend>
+                  <div className="mt-3 grid gap-3">
+                    <label className="flex cursor-pointer items-start gap-3 rounded-[12px] border border-[var(--line)] p-4">
+                      <input
+                        className="mt-1"
+                        type="radio"
+                        name="recurrence-scope"
+                        value="this-month"
+                        checked={recurrenceScope === "this-month"}
+                        onChange={() => setRecurrenceScope("this-month")}
+                      />
+                      <span>
+                        <span className="block text-sm font-bold">
+                          This month only
+                        </span>
+                        <span className="mt-1 block text-xs leading-5 text-[var(--muted)]">
+                          Blocks the remaining matching dates in the current
+                          Lagos calendar month.
+                        </span>
+                      </span>
+                    </label>
+                    <label className="flex cursor-pointer items-start gap-3 rounded-[12px] border border-[var(--line)] p-4">
+                      <input
+                        className="mt-1"
+                        type="radio"
+                        name="recurrence-scope"
+                        value="all-months"
+                        checked={recurrenceScope === "all-months"}
+                        onChange={() => setRecurrenceScope("all-months")}
+                      />
+                      <span>
+                        <span className="block text-sm font-bold">
+                          All months
+                        </span>
+                        <span className="mt-1 block text-xs leading-5 text-[var(--muted)]">
+                          Repeats every month until the recurring block is
+                          removed.
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+                </fieldset>
+              </>
+            )}
+
+            <div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="field">
+                  <label>Start time (optional)</label>
+                  <input
+                    aria-label="Start time (optional)"
+                    type="time"
+                    value={start}
+                    onChange={(e) => setStart(e.target.value)}
+                  />
+                </div>
+                <div className="field">
+                  <label>End time (optional)</label>
+                  <input
+                    aria-label="End time (optional)"
+                    type="time"
+                    value={end}
+                    onChange={(e) => setEnd(e.target.value)}
+                  />
+                </div>
               </div>
+              <p className="mt-2 text-xs leading-5 text-[var(--muted)]">
+                Leave both start and end time blank to block the full day.
+              </p>
             </div>
+
             <div className="field">
               <label>
-                {start || end ? "Internal reason" : "Reason shown on calendar"}
+                {blockTarget === "date" && (start || end)
+                  ? "Internal reason (required)"
+                  : blockTarget === "weekdays" && (start || end)
+                    ? "Recurring block reason (required)"
+                    : "Reason shown on calendar (required)"}
               </label>
-              <input
-                aria-label={
-                  start || end
-                    ? "Internal reason"
-                    : "Reason shown on calendar"
-                }
-                required
-                maxLength={start || end ? 500 : 160}
-                value={reason}
-                onChange={(e) => setReason(e.target.value)}
-              />
+                <input
+                  aria-label={
+                    blockTarget === "date" && (start || end)
+                      ? "Internal reason"
+                      : blockTarget === "weekdays" && (start || end)
+                        ? "Recurring block reason"
+                        : "Reason shown on calendar"
+                  }
+                  required
+                  maxLength={
+                    blockTarget === "date" && (start || end) ? 500 : 160
+                  }
+                  value={reason}
+                  onChange={(e) => setReason(e.target.value)}
+                />
             </div>
             {blockError && (
               <p className="field-error" role="alert">
                 {blockError}
               </p>
             )}
+            {blockNotice && (
+              <p
+                className="rounded-[10px] bg-[var(--sage-100)] px-4 py-3 text-sm font-bold text-[var(--forest-800)]"
+                role="status"
+              >
+                {blockNotice}
+              </p>
+            )}
             <button className="btn btn-primary" disabled={savingBlock}>
-              {savingBlock ? "Saving block…" : "Block time"}
+              {savingBlock
+                ? "Saving block…"
+                : blockTarget === "weekdays"
+                  ? "Block selected weekdays"
+                  : "Block time"}
             </button>
           </div>
           <p className="mt-5 text-xs leading-5 text-[var(--muted)]">
-            Leave both times empty to block the full day. That reason is shown
-            to customers on the booking calendar, so do not include private
-            information. Reasons for timed blocks remain admin-only.
+            Full-day reasons are shown to customers on the booking calendar.
+            Recurring weekday documents are public schedule data even when a
+            time range is used, so do not include private information. Reasons
+            for timed single-date blocks remain admin-only.
           </p>
         </form>
-        <section className="surface p-5">
-          <h2 className="font-bold">Current blocks</h2>
-          <div className="mt-4 rule-list">
-            {blocks.map((block) => (
-              <div
-                key={block.id}
-                className="flex items-center justify-between gap-4 py-4"
-              >
-                <div>
-                  <p className="text-sm font-bold">
-                    {block.date}{" "}
-                    {block.start ? `${block.start}-${block.end}` : "Full day"}
-                  </p>
-                  <p className="mt-1 text-xs text-[var(--muted)]">
-                    {block.reason}
-                  </p>
-                </div>
-                <button
-                  className="text-sm font-bold text-[#8f302f]"
-                  onClick={() => remove(block.id)}
+        <div className="grid content-start gap-7">
+          <section className="surface p-5">
+            <h2 className="font-bold">Recurring weekday blocks</h2>
+            <p className="mt-2 text-xs leading-5 text-[var(--muted)]">
+              These full-day or timed blocks repeat every month until removed.
+            </p>
+            <div className="mt-4 rule-list">
+              {recurringBlocks.map((block) => (
+                <div
+                  key={block.id}
+                  className="flex items-center justify-between gap-4 py-4"
                 >
-                  Remove
-                </button>
-              </div>
-            ))}
-            {blocks.length === 0 && (
-              <p className="py-8 text-center text-sm text-[var(--muted)]">
-                No dates are blocked.
-              </p>
-            )}
-          </div>
-        </section>
+                  <div>
+                    <p className="text-sm font-bold">
+                      {
+                        [
+                          "Sunday",
+                          "Monday",
+                          "Tuesday",
+                          "Wednesday",
+                          "Thursday",
+                          "Friday",
+                          "Saturday",
+                        ][block.weekday]
+                      }
+                      <span className="ml-2 text-xs font-medium text-[var(--muted)]">
+                        Every month
+                      </span>
+                    </p>
+                    <p className="mt-1 text-xs text-[var(--muted)]">
+                      {block.start && block.end
+                        ? `${block.start}-${block.end} · `
+                        : "Full day · "}
+                      {block.reason}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="text-sm font-bold text-[#8f302f]"
+                    onClick={() => removeRecurring(block.id)}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+              {recurringBlocks.length === 0 && (
+                <p className="py-8 text-center text-sm text-[var(--muted)]">
+                  No recurring weekdays are blocked.
+                </p>
+              )}
+            </div>
+          </section>
+          <section className="surface p-5">
+            <h2 className="font-bold">Dated blocks</h2>
+            <div className="mt-4 rule-list">
+              {blocks.map((block) => (
+                <div
+                  key={block.id}
+                  className="flex items-center justify-between gap-4 py-4"
+                >
+                  <div>
+                    <p className="text-sm font-bold">
+                      {block.date}{" "}
+                      {block.start
+                        ? `${block.start}-${block.end}`
+                        : "Full day"}
+                    </p>
+                    <p className="mt-1 text-xs text-[var(--muted)]">
+                      {block.reason}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="text-sm font-bold text-[#8f302f]"
+                    onClick={() => remove(block.id)}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ))}
+              {blocks.length === 0 && (
+                <p className="py-8 text-center text-sm text-[var(--muted)]">
+                  No dates are blocked.
+                </p>
+              )}
+            </div>
+          </section>
+        </div>
       </div>
       <section className="surface mt-7 p-5">
         <h2 className="font-bold">Normal booking schedule</h2>
         <p className="mt-3 text-sm leading-6 text-[var(--muted)]">
           Monday-Saturday, 9:00 a.m.-6:00 p.m. in Africa/Lagos. Salon capacity is three places in each morning, afternoon and evening session. Trichology retains individually calculated appointment times.
-        </p>
-        <p className="mt-3 text-xs font-bold text-[var(--forest-700)]">
-          This schedule is source-controlled. Firestore stores only blocks and capacity overrides.
         </p>
       </section>
     </>
@@ -2211,9 +2501,9 @@ export function AdminSettingsPage() {
               Invenie Storefront
             </h2>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-[var(--muted)]">
-              This is the official public Tamlois shop. Product synchronization
-              and website presentation settings remain available on the Products
-              page.
+              This is the official public Tamlois shop. Use the Products page
+              to manage the four featured homepage products and their price
+              visibility.
             </p>
             <p className="mt-4 break-all text-xs font-semibold text-[var(--forest-700)]">
               {commerceConfig.storefrontUrl || "Storefront URL is not configured correctly."}

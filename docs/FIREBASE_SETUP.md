@@ -13,7 +13,6 @@ VITE_FIREBASE_STORAGE_BUCKET=...
 VITE_FIREBASE_MESSAGING_SENDER_ID=...
 VITE_FIREBASE_APP_ID=...
 VITE_FIREBASE_ADMIN_UID=0CZw1AFTjMXudXtvFST0z2ufET02
-VITE_COMMERCE_PROVIDER=paystack
 VITE_INVENIE_STOREFRONT_URL=https://app.invenie.com/store/tamlois
 VITE_DEFAULT_PAYMENT_MODE=clinic
 ```
@@ -41,7 +40,19 @@ Firestore Rules cannot read Vite, `.env.local` or GitHub variables. Creating ano
 
 The existing target is `(default)`, Standard edition, `africa-south1`. Do not seed production and do not manually create empty collections. They appear after their first successful write.
 
-The normal Africa/Lagos schedule and Salon sessions are typed in `src/config/businessSchedule.ts`. Firestore persists booking/catalogue collections plus `productsCache` and owner-only `commerceSyncState`. Booking PII exists only in `bookings`; product cache documents contain no Paystack secret or customer data. A full-day `blockedPeriods` unit repeats a bounded public closure reason. Gallery stays static.
+The normal Africa/Lagos schedule and Salon sessions are typed in `src/config/businessSchedule.ts`. Firestore persists booking/catalogue collections plus the four-slot public `products` collection and `productSettings/homepage`. Booking PII exists only in `bookings`; product documents contain no customer data. A full-day `blockedPeriods` unit repeats a bounded public closure reason. `recurringAvailabilityBlocks/weekday-0` through `weekday-6` store only the weekday number, bounded public reason and optional start/end time. Omitting both times means full day. These documents never store private notes or customer data. Gallery stays static.
+
+### Availability blocks
+
+**Admin → Availability** supports a single date or one or more Sunday-through-Saturday weekdays. Leaving start and end time blank closes the full day; supplying both creates a timed closure. “This month only” creates ordinary dated blocks for the remaining matching dates in the current Africa/Lagos month. “All months” creates one recurring document per selected weekday and continues until the owner removes it. Salon and Trichology availability, browser transactions and trusted payment allocation all enforce both full-day and timed closures.
+
+Deploy Rules before saving recurring weekday blocks:
+
+```bash
+firebase deploy --only firestore:rules
+```
+
+No seed command or manual collection creation is required. The first successful owner write creates the collection. Recurring reasons are public calendar copy, so never enter private staff or client information there.
 
 ### Payment and hold settings
 
@@ -68,17 +79,13 @@ firebase deploy --only firestore:rules,firestore:indexes
 
 This does not deploy collections, seed data, Functions or frontend code.
 
-### Paystack product Functions
+### Featured products
 
-Store the Paystack secret separately and deploy the trusted product integration:
+Deploy the updated Rules and indexes, then open **Admin → Products**. The owner may create up to four records using the fixed `slot-1` through `slot-4` IDs. Each record stores its name, Naira price, optimized uploaded WebP data, Invenie product URL, display order and timestamps. The global price switch is stored in `productSettings/homepage`. Collections appear after the first successful save; no seed command is required. See `docs/FEATURED_PRODUCTS.md`.
 
 ```bash
-firebase functions:secrets:set PAYSTACK_SECRET_KEY
-npm run build:functions
-firebase deploy --only functions:importPaystackProduct,functions:syncPaystackStorefrontProducts,functions:refreshPaystackProduct,functions:refreshAllPaystackProducts
+firebase deploy --only firestore:rules,firestore:indexes
 ```
-
-The non-secret Storefront slug parameter defaults to `tamls`. Then open **Admin → Products**, run the first sync, review hidden imports and deliberately publish selected products. Deploy the updated Rules before using the product page. See `docs/PAYSTACK_STOREFRONT_SETUP.md` for field ownership, image behavior and troubleshooting.
 
 ## 4. App Check
 
@@ -116,4 +123,4 @@ CI already installs Java 21. Rules tests cover anonymous ownership, denied booki
 
 ## 7. Deliberate limitations
 
-Cloud Functions and a billing-enabled Firebase project are required for Paystack booking payments and Storefront product synchronization. Rules cannot fully prove that a malicious browser created every consecutive Trichology unit derived from duration; the existing booking Functions provide the trusted payment boundary. Production email remains unavailable until a provider is configured.
+Cloud Functions and a billing-enabled Firebase project are required for Paystack booking payments. Featured product management uses the Firestore Web SDK and does not require a product-sync Function. Rules cannot fully prove that a malicious browser created every consecutive Trichology unit derived from duration; the existing booking Functions provide the trusted payment boundary. Production email remains unavailable until a provider is configured.

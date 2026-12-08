@@ -2,21 +2,29 @@ import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const commerce = vi.hoisted(() => ({ listPublicProducts: vi.fn() }));
-vi.mock("../commerce/provider", () => ({
-  commerceProvider: {
+const products = vi.hoisted(() => ({
+  list: vi.fn(),
+  getSettings: vi.fn(),
+}));
+vi.mock("../repositories/featuredProductRepository", () => ({
+  featuredProductRepository: {
     isDemo: true,
-    listPublicProducts: commerce.listPublicProducts,
+    list: products.list,
+    getSettings: products.getSettings,
   },
 }));
 import ShopPage, { ProductLoadState } from "../pages/Shop";
 
 describe("shop catalogue states", () => {
-  beforeEach(() => commerce.listPublicProducts.mockReset());
+  beforeEach(() => {
+    products.list.mockReset();
+    products.getSettings.mockReset();
+    products.getSettings.mockResolvedValue({ showPrices: true });
+  });
 
   it("shows a loading skeleton while the catalogue is pending", async () => {
     let finish!: (products: never[]) => void;
-    commerce.listPublicProducts.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    products.list.mockReturnValue(new Promise((resolve) => { finish = resolve; }));
     render(<MemoryRouter><ShopPage /></MemoryRouter>);
     expect(screen.getByLabelText("Loading products")).toBeInTheDocument();
     await act(async () => finish([]));
@@ -24,7 +32,7 @@ describe("shop catalogue states", () => {
   });
 
   it("shows a professional empty state", async () => {
-    commerce.listPublicProducts.mockResolvedValue([]);
+    products.list.mockResolvedValue([]);
     render(<MemoryRouter><ShopPage /></MemoryRouter>);
     expect(await screen.findByRole("heading", { name: "Products are coming soon" })).toBeInTheDocument();
   });

@@ -23,9 +23,7 @@ export function resolveStorefrontUrl(value?: string): string | null {
 }
 
 export const commerceConfig = {
-  provider: import.meta.env.VITE_COMMERCE_PROVIDER === "disabled" ? "disabled" : "paystack",
   storefrontUrl: resolveStorefrontUrl(
     import.meta.env.VITE_INVENIE_STOREFRONT_URL,
   ),
-  storefrontSlug: "tamls",
 } as const;

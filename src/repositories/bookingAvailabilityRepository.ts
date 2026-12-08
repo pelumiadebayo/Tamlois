@@ -10,8 +10,10 @@ import {
 import { BUSINESS_SCHEDULE } from "../config/businessSchedule";
 import {
   blockUnitIds,
+  dayOfWeekForDateKey,
   isBookableDate,
   meetsMinimumNotice,
+  overlappingBlockUnitIds,
   salonSeatLockIds,
   trichologyCandidateStartTimes,
   trichologyUnitLockIds,
@@ -30,6 +32,18 @@ import type {
 import { serviceFromFirestore } from "./firestoreModels";
 
 const READ_TIMEOUT_MS = 10_000;
+
+function recurringBlockOverlaps(
+  data: Record<string, unknown> | undefined,
+  startTime: string,
+  endTime: string,
+) {
+  if (!data) return false;
+  const start = typeof data.start === "string" ? data.start : undefined;
+  const end = typeof data.end === "string" ? data.end : undefined;
+  if (!start || !end) return true;
+  return start < endTime && end > startTime;
+}
 
 export class AvailabilityReadError extends Error {
   constructor(
@@ -172,7 +186,8 @@ export class FirebaseBookingAvailabilityRepository
     const seatIds = BUSINESS_SCHEDULE.salonSessions.flatMap((session) =>
       salonSeatLockIds(request.date, session.id),
     );
-    const [blockedIds, occupiedIds, overrideSnapshots] = await Promise.all([
+    const [blockedIds, occupiedIds, overrideSnapshots, recurringSnapshot] =
+      await Promise.all([
       readExistingIds(this.firestore, "blockedPeriods", blockIds),
       readExistingIds(this.firestore, "bookingLocks", seatIds),
       Promise.all(
@@ -186,7 +201,17 @@ export class FirebaseBookingAvailabilityRepository
           ),
         ),
       ),
+      getDoc(
+        doc(
+          this.firestore,
+          "recurringAvailabilityBlocks",
+          `weekday-${dayOfWeekForDateKey(request.date)}`,
+        ),
+      ),
     ]);
+    const recurringData = recurringSnapshot.exists()
+      ? recurringSnapshot.data()
+      : undefined;
     const dateOpen = isBookableDate(request.date);
     const sessions = BUSINESS_SCHEDULE.salonSessions.map((session, index) => {
       const override = overrideSnapshots[index];
@@ -197,11 +222,17 @@ export class FirebaseBookingAvailabilityRepository
         request.date,
         session.id,
       ).slice(0, configuredCapacity);
-      const blocked = blockUnitIds(
-        request.date,
-        session.startTime,
-        session.endTime,
-      ).some((id) => blockedIds.has(id));
+      const blocked =
+        recurringBlockOverlaps(
+          recurringData,
+          session.startTime,
+          session.endTime,
+        ) ||
+        blockUnitIds(
+          request.date,
+          session.startTime,
+          session.endTime,
+        ).some((id) => blockedIds.has(id));
       const occupied = permittedSeats.filter((id) => occupiedIds.has(id)).length;
       const remaining = Math.max(0, configuredCapacity - occupied);
       return {
@@ -253,10 +284,11 @@ export class FirebaseBookingAvailabilityRepository
           where("date", "<=", lastDate),
         ),
       );
-    const [locksSnapshot, blocksSnapshot, overridesSnapshot] = await Promise.all([
+    const [locksSnapshot, blocksSnapshot, overridesSnapshot, recurringSnapshot] = await Promise.all([
       inMonth("bookingLocks"),
       inMonth("blockedPeriods"),
       inMonth("capacityOverrides"),
+      getDocs(collection(this.firestore, "recurringAvailabilityBlocks")),
     ]);
     const locksByDate = new Map<string, Set<string>>();
     locksSnapshot.docs.forEach((item) => {
@@ -288,18 +320,39 @@ export class FirebaseBookingAvailabilityRepository
         Number(item.data().capacity),
       ]),
     );
+    const recurringByWeekday = new Map(
+      recurringSnapshot.docs.map((item) => [
+        Number(item.data().weekday),
+        item.data(),
+      ]),
+    );
     const result: Record<string, SalonMonthAvailabilityDay> = {};
     for (let day = 1; day <= daysInMonth; day += 1) {
       const date = `${month}-${String(day).padStart(2, "0")}`;
-      const fullDayReason = fullDayBlockReasons.get(date);
+      const recurringBlock = recurringByWeekday.get(
+        dayOfWeekForDateKey(date),
+      );
+      const recurringFullDay = Boolean(
+        recurringBlock && !recurringBlock.start && !recurringBlock.end,
+      );
+      const recurringReason = recurringFullDay
+        ? String(recurringBlock?.reason ?? "Closed")
+        : undefined;
+      const fullDayReason = fullDayBlockReasons.get(date) ?? recurringReason;
       const locks = locksByDate.get(date) ?? new Set<string>();
       const blocks = blocksByDate.get(date) ?? new Set<string>();
       const sessions = BUSINESS_SCHEDULE.salonSessions.map((session) => {
-        const blocked = blockUnitIds(
-          date,
-          session.startTime,
-          session.endTime,
-        ).some((id) => blocks.has(id));
+        const blocked =
+          recurringBlockOverlaps(
+            recurringBlock,
+            session.startTime,
+            session.endTime,
+          ) ||
+          blockUnitIds(
+            date,
+            session.startTime,
+            session.endTime,
+          ).some((id) => blocks.has(id));
         const capacity = Math.max(
           0,
           Math.min(
@@ -321,7 +374,7 @@ export class FirebaseBookingAvailabilityRepository
         isBookableDate(date),
         sessions,
         fullDayReason,
-        fullDayBlockedDates.has(date),
+        fullDayBlockedDates.has(date) || recurringFullDay,
       );
     }
     return result;
@@ -352,10 +405,33 @@ export class FirebaseBookingAvailabilityRepository
       ),
     ];
     const blockIds = operationalUnitIds(request.date);
-    const [occupiedIds, blockedIds] = await Promise.all([
+    const [occupiedIds, blockedIds, recurringSnapshot] = await Promise.all([
       readExistingIds(this.firestore, "bookingLocks", lockIds),
       readExistingIds(this.firestore, "blockedPeriods", blockIds),
+      getDoc(
+        doc(
+          this.firestore,
+          "recurringAvailabilityBlocks",
+          `weekday-${dayOfWeekForDateKey(request.date)}`,
+        ),
+      ),
     ]);
+    const recurringData = recurringSnapshot.exists()
+      ? recurringSnapshot.data()
+      : undefined;
+    if (recurringData && !recurringData.start && !recurringData.end)
+      return { date: request.date, slots: [], blocked: true };
+    if (
+      recurringData &&
+      typeof recurringData.start === "string" &&
+      typeof recurringData.end === "string"
+    ) {
+      overlappingBlockUnitIds(
+        request.date,
+        recurringData.start,
+        recurringData.end,
+      ).forEach((id) => blockedIds.add(id));
+    }
     const slots = trichologyCandidateStartTimes(
       request.date,
       duration,

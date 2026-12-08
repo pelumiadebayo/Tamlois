@@ -15,6 +15,7 @@ import { endTime } from "../lib/availability";
 import {
   MAX_BOOKABLE_DURATION_MINUTES,
   blockUnitIds,
+  dayOfWeekForDateKey,
   isBookableDate,
   meetsMinimumNotice,
   salonSeatLockIds,
@@ -59,6 +60,18 @@ type ResolvedBooking = {
   totalDuration: number;
   subtotal: number;
 };
+
+function recurringBlockOverlaps(
+  data: DocumentData | undefined,
+  startTime: string,
+  endTime: string,
+) {
+  if (!data) return false;
+  const start = typeof data.start === "string" ? data.start : undefined;
+  const end = typeof data.end === "string" ? data.end : undefined;
+  if (!start || !end) return true;
+  return start < endTime && end > startTime;
+}
 
 function timestampToIso(value: unknown) {
   if (
@@ -291,7 +304,7 @@ async function readOperationalState(
       );
     const blockIds = blockUnitIds(date, session.startTime, session.endTime);
     const seatIds = salonSeatLockIds(date, session.id);
-    const [blockSnapshots, seatSnapshots, overrideSnapshot] = await Promise.all([
+    const [blockSnapshots, seatSnapshots, overrideSnapshot, recurringSnapshot] = await Promise.all([
       Promise.all(
         blockIds.map((id) =>
           transaction.get(doc(firestore, "blockedPeriods", id)),
@@ -303,8 +316,21 @@ async function readOperationalState(
       transaction.get(
         doc(firestore, "capacityOverrides", `${date}_${session.id}`),
       ),
+      transaction.get(
+        doc(
+          firestore,
+          "recurringAvailabilityBlocks",
+          `weekday-${dayOfWeekForDateKey(date)}`,
+        ),
+      ),
     ]);
-    if (blockSnapshots.some((snapshot) => snapshot.exists()))
+    if (
+      recurringBlockOverlaps(
+        recurringSnapshot.exists() ? recurringSnapshot.data() : undefined,
+        session.startTime,
+        session.endTime,
+      ) || blockSnapshots.some((snapshot) => snapshot.exists())
+    )
       throw new BookingCapacityError(
         "BLOCKED",
         "That Salon session is blocked. Please choose another session.",
@@ -331,15 +357,33 @@ async function readOperationalState(
   }
 
   const lockIds = trichologyUnitLockIds(date, startTime, totalDuration);
-  const [lockSnapshots, blockSnapshots] = await Promise.all([
+  const [lockSnapshots, blockSnapshots, recurringSnapshot] = await Promise.all([
     Promise.all(
       lockIds.map((id) => transaction.get(doc(firestore, "bookingLocks", id))),
     ),
     Promise.all(
       lockIds.map((id) => transaction.get(doc(firestore, "blockedPeriods", id))),
     ),
+    transaction.get(
+      doc(
+        firestore,
+        "recurringAvailabilityBlocks",
+        `weekday-${dayOfWeekForDateKey(date)}`,
+      ),
+    ),
   ]);
-  if (blockSnapshots.some((snapshot) => snapshot.exists()))
+  const appointmentEnd = endTime(
+    startTime,
+    new Date(`${date}T00:00:00`),
+    totalDuration + BUSINESS_SCHEDULE.appointmentBufferMinutes,
+  );
+  if (
+    recurringBlockOverlaps(
+      recurringSnapshot.exists() ? recurringSnapshot.data() : undefined,
+      startTime,
+      appointmentEnd,
+    ) || blockSnapshots.some((snapshot) => snapshot.exists())
+  )
     throw new BookingCapacityError(
       "BLOCKED",
       "That time is blocked. Please choose another appointment.",

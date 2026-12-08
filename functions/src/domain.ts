@@ -128,6 +128,22 @@ export function operationalUnitIds(date: string) {
   return ids;
 }
 
+export function dayOfWeekForDate(date: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
+    throw new Error("INVALID_BOOKING_DATE");
+  const year = Number(date.slice(0, 4));
+  const month = Number(date.slice(5, 7));
+  const day = Number(date.slice(8, 10));
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  )
+    throw new Error("INVALID_BOOKING_DATE");
+  return parsed.getUTCDay();
+}
+
 export function internalBookingReference(now = new Date()) {
   const date = now.toISOString().slice(2, 10).replaceAll("-", "");
   return `TAM-${date}-${randomBytes(3).toString("hex").toUpperCase()}`;
