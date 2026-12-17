@@ -42,7 +42,7 @@ describe("Netlify payment API security", () => {
       method: "POST",
       headers: { "x-firebase-appcheck": "valid-app-check" },
     });
-    await expect(authenticateRequest(missing, {}, verifier)).rejects.toMatchObject<
+    await expect(authenticateRequest(missing, verifier)).rejects.toMatchObject<
       Partial<ApiError>
     >({ status: 401, code: "unauthenticated" });
 
@@ -53,7 +53,7 @@ describe("Netlify payment API security", () => {
         "x-firebase-appcheck": "valid-app-check",
       },
     });
-    await expect(authenticateRequest(invalid, {}, verifier)).rejects.toMatchObject<
+    await expect(authenticateRequest(invalid, verifier)).rejects.toMatchObject<
       Partial<ApiError>
     >({ status: 401, code: "unauthenticated" });
   });
@@ -63,7 +63,7 @@ describe("Netlify payment API security", () => {
       method: "POST",
       headers: { authorization: "Bearer valid-id-token" },
     });
-    await expect(authenticateRequest(missing, {}, verifier)).rejects.toMatchObject<
+    await expect(authenticateRequest(missing, verifier)).rejects.toMatchObject<
       Partial<ApiError>
     >({ status: 401, code: "invalid-app-check" });
 
@@ -74,12 +74,12 @@ describe("Netlify payment API security", () => {
         "x-firebase-appcheck": "invalid-app-check",
       },
     });
-    await expect(authenticateRequest(invalid, {}, verifier)).rejects.toMatchObject<
+    await expect(authenticateRequest(invalid, verifier)).rejects.toMatchObject<
       Partial<ApiError>
     >({ status: 401, code: "invalid-app-check" });
   });
 
-  it("authenticates valid ID and limited-use App Check tokens", async () => {
+  it("authenticates valid Firebase ID and App Check tokens", async () => {
     const request = new Request("https://api.example.test/api/payments/reserve", {
       method: "POST",
       headers: {
@@ -88,15 +88,8 @@ describe("Netlify payment API security", () => {
       },
     });
     await expect(
-      authenticateRequest(
-        request,
-        { consumeAppCheckToken: true },
-        verifier,
-      ),
+      authenticateRequest(request, verifier),
     ).resolves.toEqual({ uid: "customer-uid" });
-    expect(verifier.verifyAppCheckToken).toHaveBeenCalledWith(
-      "valid-app-check",
-      { consume: true },
-    );
+    expect(verifier.verifyAppCheckToken).toHaveBeenCalledWith("valid-app-check");
   });
 });

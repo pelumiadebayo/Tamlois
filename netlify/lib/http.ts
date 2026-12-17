@@ -21,17 +21,13 @@ export class ApiError extends Error {
 
 export interface IdentityVerifier {
   verifyIdToken(token: string): Promise<Pick<DecodedIdToken, "uid">>;
-  verifyAppCheckToken(
-    token: string,
-    options?: { consume?: boolean },
-  ): Promise<{ alreadyConsumed?: boolean }>;
+  verifyAppCheckToken(token: string): Promise<unknown>;
 }
 
 function defaultIdentityVerifier(): IdentityVerifier {
   return {
     verifyIdToken: (token) => serverAuth().verifyIdToken(token),
-    verifyAppCheckToken: (token, options) =>
-      serverAppCheck().verifyToken(token, options),
+    verifyAppCheckToken: (token) => serverAppCheck().verifyToken(token),
   };
 }
 
@@ -88,7 +84,6 @@ export async function parseJsonBody(request: Request) {
 
 export async function authenticateRequest(
   request: Request,
-  options: { consumeAppCheckToken?: boolean } = {},
   verifier: IdentityVerifier = defaultIdentityVerifier(),
 ) {
   const authorization = request.headers.get("authorization") ?? "";
@@ -120,11 +115,7 @@ export async function authenticateRequest(
         "A valid Firebase App Check token is required.",
       );
     try {
-      const result = await verifier.verifyAppCheckToken(token, {
-        consume: options.consumeAppCheckToken === true,
-      });
-      if (options.consumeAppCheckToken && result.alreadyConsumed)
-        throw new Error("TOKEN_ALREADY_CONSUMED");
+      await verifier.verifyAppCheckToken(token);
     } catch {
       throw new ApiError(
         401,

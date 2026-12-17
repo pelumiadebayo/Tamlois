@@ -32,9 +32,7 @@ export default async (request: Request, context: Context) => {
         { status: 404 },
         cors,
       );
-    const identity = await authenticateRequest(request, {
-      consumeAppCheckToken: operation === "reserve",
-    });
+    const identity = await authenticateRequest(request);
     const result = await runPaymentOperation(
       operation,
       identity.uid,

@@ -1,4 +1,4 @@
-import { getLimitedUseToken, getToken } from "firebase/app-check";
+import { getToken } from "firebase/app-check";
 import {
   appCheck,
   appCheckConfigurationError,
@@ -37,7 +37,6 @@ export class NetlifyPaystackPaymentProvider implements PaymentProvider {
     const result = await call<ReservePaymentRequest, ReservationResult>(
       "reserve",
       request,
-      true,
     );
     savePaymentRecovery(result);
     return result;
@@ -163,7 +162,6 @@ export class MockPaymentProvider implements PaymentProvider {
 async function call<Input, Output>(
   operation: string,
   input: Input,
-  limitedUseAppCheckToken = false,
 ) {
   if (!paymentApiBaseUrl)
     throw new Error("The secure payment API URL is not configured.");
@@ -176,9 +174,7 @@ async function call<Input, Output>(
 
   const [idToken, appCheckResult] = await Promise.all([
     user.getIdToken(),
-    limitedUseAppCheckToken
-      ? getLimitedUseToken(appCheck)
-      : getToken(appCheck),
+    getToken(appCheck),
   ]);
   const controller = new AbortController();
   const timeout = window.setTimeout(() => controller.abort(), 30_000);

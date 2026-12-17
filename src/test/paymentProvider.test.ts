@@ -4,12 +4,10 @@ const firebaseMocks = vi.hoisted(() => ({
   ensureAnonymousBookingUser: vi.fn(async () => ({ uid: "customer-uid" })),
   getIdToken: vi.fn(async () => "firebase-id-token"),
   getToken: vi.fn(async () => ({ token: "app-check-token" })),
-  getLimitedUseToken: vi.fn(async () => ({ token: "limited-app-check-token" })),
 }));
 
 vi.mock("firebase/app-check", () => ({
   getToken: firebaseMocks.getToken,
-  getLimitedUseToken: firebaseMocks.getLimitedUseToken,
 }));
 
 vi.mock("../lib/firebase", () => ({
@@ -46,7 +44,7 @@ describe("Netlify payment provider", () => {
     sessionStorage.clear();
   });
 
-  it("sends Firebase ID and limited-use App Check tokens when reserving", async () => {
+  it("sends Firebase ID and App Check tokens when reserving", async () => {
     const fetcher = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValue(Response.json(reservation));
@@ -92,10 +90,10 @@ describe("Netlify payment provider", () => {
       "Bearer firebase-id-token",
     );
     expect(new Headers(init?.headers).get("X-Firebase-AppCheck")).toBe(
-      "limited-app-check-token",
+      "app-check-token",
     );
     expect(JSON.parse(String(init?.body))).not.toHaveProperty("amount");
-    expect(firebaseMocks.getLimitedUseToken).toHaveBeenCalledOnce();
+    expect(firebaseMocks.getToken).toHaveBeenCalledOnce();
   });
 
   it("surfaces safe API errors without exposing response internals", async () => {

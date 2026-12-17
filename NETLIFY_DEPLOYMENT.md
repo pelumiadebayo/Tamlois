@@ -76,7 +76,7 @@ App Check:
 5. Keep the token TTL at 24 hours unless the console has an intentionally different value.
 6. Monitor App Check metrics before broad launch. The Netlify customer endpoints verify tokens directly; the Paystack webhook deliberately does not require Firebase Auth or App Check.
 
-The reservation endpoint consumes a limited-use App Check token for replay protection. Ensure the service account can verify/consume App Check tokens; the Firebase Admin SDK service account normally carries the required access. If Firebase returns an authorization error, grant the service account the Firebase App Check Token Verifier role rather than disabling production enforcement.
+Every customer-facing payment endpoint verifies a standard Firebase App Check token with the Admin SDK. Reservation replay and duplicate submissions are handled by the existing request ID, Firestore transaction and payment idempotency checks, so the Netlify service account does not need the additional Firebase App Check Token Verifier IAM role used only for token-consumption mode.
 
 ## 5. Paystack test and live configuration
 
