@@ -34,8 +34,8 @@ jobs:
       - run: npm run test:rules
       - run: npm run build
         env:
-          SITE_URL: ${{ vars.SITE_URL || 'https://pelumiadebayo.github.io/Tamlois' }}
-          VITE_SITE_URL: ${{ vars.SITE_URL || 'https://pelumiadebayo.github.io/Tamlois' }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://tamlois.com' }}
+          VITE_SITE_URL: ${{ vars.SITE_URL || 'https://tamlois.com' }}
           VITE_APP_MODE: ${{ vars.VITE_APP_MODE || 'firebase' }}
           VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
           VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}

@@ -90,7 +90,7 @@ firebase deploy --only firestore:rules,firestore:indexes
 ## 4. App Check
 
 1. Register the web app with reCAPTCHA Enterprise or another supported web provider.
-2. Add `pelumiadebayo.github.io` and the eventual custom domain to Firebase authorized domains and the App Check provider.
+2. Add `tamlois.com` and the GitHub Pages fallback `pelumiadebayo.github.io` to Firebase authorized domains and the App Check provider.
 3. Set `VITE_FIREBASE_APP_CHECK_SITE_KEY`.
 4. Start in monitoring mode and verify legitimate production requests.
 5. Enable Firestore enforcement only after valid traffic is healthy.

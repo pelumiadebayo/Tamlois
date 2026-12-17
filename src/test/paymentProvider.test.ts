@@ -38,7 +38,10 @@ const reservation = {
 describe("Netlify payment provider", () => {
   beforeEach(() => {
     vi.resetModules();
-    vi.stubEnv("VITE_PAYMENT_API_BASE_URL", "https://tamlois.netlify.app/");
+    vi.stubEnv(
+      "VITE_PAYMENT_API_BASE_URL",
+      "https://tamlois.netlify.app/.netlify/functions/",
+    );
     vi.clearAllMocks();
     sessionStorage.clear();
   });

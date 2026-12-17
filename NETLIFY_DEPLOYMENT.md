@@ -41,8 +41,8 @@ Configure these in **Project configuration → Environment variables**. Mark cre
 | `PAYSTACK_WEBHOOK_SECRET` | Yes | Only after a signing secret is generated | The test-mode `whsec_...` value. During rotation, comma-separate the old and new values temporarily. |
 | `FIREBASE_SERVICE_ACCOUNT_JSON` | Yes | Yes | Compact, single-line Firebase Admin service-account JSON. |
 | `FIREBASE_OWNER_UID` | No | Yes | `0CZw1AFTjMXudXtvFST0z2ufET02`; owner-only payment administration. |
-| `APP_PUBLIC_URL` | No | Yes | `https://pelumiadebayo.github.io/Tamlois` |
-| `ALLOWED_FRONTEND_ORIGINS` | No | Yes | `https://pelumiadebayo.github.io` (origin only, no `/Tamlois`) |
+| `APP_PUBLIC_URL` | No | Yes | `https://tamlois.com` |
+| `ALLOWED_FRONTEND_ORIGINS` | No | Yes | `https://tamlois.com,https://pelumiadebayo.github.io` (origins only; no paths) |
 | `ENFORCE_APP_CHECK` | No | Yes | `true` in production. Use `false` only for an isolated local emulator session. |
 | `NODE_VERSION` | No | Recommended | `22`; Builds scope is sufficient. |
 
@@ -71,7 +71,7 @@ App Check:
 
 1. Open Firebase Console → App Check and select the Tamlois web app.
 2. Register **reCAPTCHA Enterprise**, not reCAPTCHA v3.
-3. Add `pelumiadebayo.github.io` to the allowed web domains in the relevant reCAPTCHA/Firebase configuration.
+3. Add `tamlois.com` and the GitHub Pages fallback `pelumiadebayo.github.io` to the allowed web domains in the relevant reCAPTCHA/Firebase configuration.
 4. Copy the public Enterprise site key to the GitHub variable `VITE_FIREBASE_APP_CHECK_SITE_KEY`.
 5. Keep the token TTL at 24 hours unless the console has an intentionally different value.
 6. Monitor App Check metrics before broad launch. The Netlify customer endpoints verify tokens directly; the Paystack webhook deliberately does not require Firebase Auth or App Check.
@@ -86,7 +86,7 @@ Test mode first:
 2. In Paystack Dashboard → Developers → API configuration, generate a **test-mode webhook signing secret** when available and copy its `whsec_...` value into `PAYSTACK_WEBHOOK_SECRET`.
 3. If the account has no signing secret yet, omit `PAYSTACK_WEBHOOK_SECRET`; the backend securely verifies the legacy `x-paystack-signature` with `PAYSTACK_SECRET_KEY`.
 4. Set the test webhook URL to the deployed endpoint, normally `https://tamlois.netlify.app/api/payments/webhook`. Confirm the actual Netlify production URL before saving it.
-5. The application supplies its callback URL per transaction: `https://pelumiadebayo.github.io/Tamlois/#/booking/payment-callback?booking=...`.
+5. The application supplies its callback URL per transaction: `https://tamlois.com/#/booking/payment-callback?booking=...`.
 
 The webhook verifier prefers the current timestamped `Paystack-Signature` scheme, enforces the five-minute replay window and checks every rotation signature against the raw request bytes. It uses the legacy header only when the modern header is absent; a malformed modern header never downgrades to legacy verification.
 
@@ -116,7 +116,7 @@ npm test
 npm run test:netlify
 npm run test:netlify:emulator
 npm run test:rules
-$env:SITE_URL='https://pelumiadebayo.github.io/Tamlois'
+$env:SITE_URL='https://tamlois.com'
 npm run build
 npm run build:netlify
 ```

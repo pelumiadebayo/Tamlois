@@ -47,7 +47,7 @@ Paystack booking payments use the backend-only Netlify Functions project, so Fir
 1. Create the repository and push `main`.
 2. In **Settings > Pages > Build and deployment**, set **Source** to **GitHub Actions**. Do not choose branch deployment, `main`, or `/ (root)`; those publish the uncompiled Vite source instead of the `dist` artifact.
 3. Allow Pages deployment permissions.
-4. Add any browser-safe `VITE_*` values as repository variables. `SITE_URL` is optional while using the built-in `https://pelumiadebayo.github.io/Tamlois` fallback; set it when the custom domain is ready.
+4. Add browser-safe `VITE_*` values as repository variables. Keep `SITE_URL` set to the production custom domain `https://tamlois.com`.
 5. Run `.github/workflows/deploy-pages.yml`.
 6. Confirm the `base: './'` build works at the repository subpath.
 7. If using a custom domain, add `public/CNAME`, configure DNS, wait for verification and enable HTTPS.

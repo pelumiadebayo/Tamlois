@@ -19,7 +19,11 @@ const paymentApiBaseUrl = String(
   import.meta.env.VITE_PAYMENT_API_BASE_URL ?? "",
 )
   .trim()
-  .replace(/\/$/, "");
+  .replace(/\/+$/, "")
+  // Older deployments used the default Functions prefix. The payment API now
+  // has a custom `/api/payments/:operation` route, so keep a stale public
+  // variable from producing `/.netlify/functions/api/payments/...` requests.
+  .replace(/\/\.netlify\/functions$/i, "");
 
 export const paymentApiConfigured =
   firebaseEnabled &&
