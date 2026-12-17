@@ -1,6 +1,7 @@
 node_modules
 node_modules_failed
 dist
+.netlify
 .env
 .env.local
 .env.*.local
@@ -13,5 +14,4 @@ firebase-debug.log
 firestore-debug.log
 .impeccable/review/*.png
 output/
-functions/.env*
-functions/lib/
+netlify/.env*

@@ -86,7 +86,41 @@ function timestampToIso(value: unknown) {
 
 export function bookingFromFirestore(id: string, data: DocumentData): Booking {
   const customer = (data.customer ?? {}) as Record<string, unknown>;
-  const serviceSnapshot = (data.serviceSnapshot ?? {}) as Booking["serviceSnapshot"];
+  const storedService = (data.serviceSnapshot ?? {}) as Record<string, unknown>;
+  const serviceSnapshot: Booking["serviceSnapshot"] = {
+    id: String(storedService.id ?? data.serviceId ?? ""),
+    name: String(storedService.name ?? data.serviceNameSnapshot ?? ""),
+    category:
+      storedService.category === "salon" || data.serviceType === "salon"
+        ? "salon"
+        : "trichology",
+    price:
+      typeof storedService.priceKobo === "number"
+        ? storedService.priceKobo / 100
+        : Number(storedService.price ?? 0),
+    duration: Number(storedService.duration ?? data.totalDuration ?? 0),
+    preparation: String(
+      storedService.preparation ?? data.preparationSnapshot ?? "",
+    ),
+  };
+  const extras = Array.isArray(data.extrasSnapshot)
+    ? data.extrasSnapshot.map((value: unknown) => {
+        const extra = (value ?? {}) as Record<string, unknown>;
+        return {
+          id: String(extra.id ?? ""),
+          name: String(extra.name ?? ""),
+          price:
+            typeof extra.priceKobo === "number"
+              ? extra.priceKobo / 100
+              : Number(extra.price ?? 0),
+          duration: Number(extra.duration ?? 0),
+        };
+      })
+    : [];
+  const subtotal =
+    typeof data.subtotalKobo === "number"
+      ? data.subtotalKobo / 100
+      : Number(data.subtotal ?? 0);
   return {
     id,
     reference: String(data.reference ?? ""),
@@ -99,7 +133,7 @@ export function bookingFromFirestore(id: string, data: DocumentData): Booking {
     serviceId: String(data.serviceId ?? ""),
     serviceName: String(data.serviceNameSnapshot ?? ""),
     serviceSnapshot,
-    extras: (data.extrasSnapshot ?? []) as Booking["extras"],
+    extras,
     addressSnapshot: String(data.addressSnapshot ?? ""),
     policyVersion: String(data.policyVersion ?? ""),
     preparationSnapshot: String(data.preparationSnapshot ?? ""),
@@ -113,9 +147,15 @@ export function bookingFromFirestore(id: string, data: DocumentData): Booking {
         ? data.sessionId
         : undefined,
     totalDuration: Number(data.totalDuration ?? 0),
-    subtotal: Number(data.subtotal ?? 0),
-    amountDueNow: 0,
-    balanceDue: Number(data.subtotal ?? 0),
+    subtotal,
+    amountDueNow:
+      typeof data.expectedAmountKobo === "number"
+        ? data.expectedAmountKobo / 100
+        : 0,
+    balanceDue:
+      typeof data.balanceDueKobo === "number"
+        ? data.balanceDueKobo / 100
+        : subtotal,
     fullName: String(customer.fullName ?? ""),
     phone: String(customer.phone ?? ""),
     email: String(customer.email ?? ""),
@@ -129,8 +169,12 @@ export function bookingFromFirestore(id: string, data: DocumentData): Booking {
     intakeResponses: (data.intakeResponses ?? {}) as Booking["intakeResponses"],
     policyConsent: data.policyConsent === true,
     policyConsentRecord: data.policyConsentRecord as Booking["policyConsentRecord"],
-    paymentMode: "clinic",
+    paymentMode: (data.paymentOption ?? data.paymentMode ?? "clinic") as Booking["paymentMode"],
     paymentStatus: (data.paymentStatus ?? "not-required") as Booking["paymentStatus"],
+    paymentReference:
+      typeof data.paystackReference === "string"
+        ? data.paystackReference
+        : undefined,
     status: (data.status ?? "pending-confirmation") as BookingStatus,
     internalNotes: String(data.internalNotes ?? ""),
     createdAt: timestampToIso(data.createdAt),

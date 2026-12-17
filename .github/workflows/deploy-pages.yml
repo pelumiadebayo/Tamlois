@@ -29,6 +29,8 @@ jobs:
           java-version: 21
       - run: npm ci
       - run: npm test
+      - run: npm run test:netlify
+      - run: npm run test:netlify:emulator
       - run: npm run test:rules
       - run: npm run build
         env:
@@ -41,7 +43,9 @@ jobs:
           VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
           VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
           VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+          VITE_FIREBASE_APP_CHECK_SITE_KEY: ${{ vars.VITE_FIREBASE_APP_CHECK_SITE_KEY }}
           VITE_FIREBASE_ADMIN_UID: ${{ vars.VITE_FIREBASE_ADMIN_UID }}
+          VITE_PAYMENT_API_BASE_URL: ${{ vars.VITE_PAYMENT_API_BASE_URL }}
           VITE_CHRISTMAS_THEME_ENABLED: ${{ vars.VITE_CHRISTMAS_THEME_ENABLED || 'false' }}
       # Pages must first be enabled once in Settings > Pages with
       # "GitHub Actions" selected as the deployment source.

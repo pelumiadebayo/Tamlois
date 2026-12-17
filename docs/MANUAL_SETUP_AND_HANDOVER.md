@@ -40,7 +40,7 @@ This is the launch-blocking checklist. Every value below is absent, illustrative
 
 Firebase's web API key and project identifiers are browser configuration, not database security. Service-account JSON, private keys and Admin SDK credentials are secrets and must stay in a trusted server or CI secret store.
 
-Cloud Functions and a billing-enabled Firebase project are required for Paystack booking payments. Featured products write directly through owner-authorized Firestore access. Collections appear after their first successful write.
+Paystack booking payments use the backend-only Netlify Functions project, so Firebase can remain on Spark. Configure its Firebase Admin and Paystack secrets using [`NETLIFY_DEPLOYMENT.md`](../NETLIFY_DEPLOYMENT.md). Featured products continue writing directly through owner-authorized Firestore access. Collections appear after their first successful write.
 
 ## GitHub Pages
 

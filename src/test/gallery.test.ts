@@ -16,8 +16,9 @@ describe("static gallery configuration", () => {
       .toThrow(/written consent/);
   });
 
-  it("distinguishes Tamlois media from licensed placeholders", () => {
-    expect(staticGalleryItems.some((item) => item.provenance === "tamlois")).toBe(true);
-    expect(staticGalleryItems.some((item) => item.provenance === "licensed-placeholder")).toBe(true);
+  it("identifies every supplied photograph as genuine Tamlois media", () => {
+    expect(staticGalleryItems).toHaveLength(7);
+    expect(staticGalleryItems.every((item) => item.provenance === "tamlois")).toBe(true);
+    expect(staticGalleryItems.every((item) => item.isClientResult === false)).toBe(true);
   });
 });

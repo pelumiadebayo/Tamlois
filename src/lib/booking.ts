@@ -59,6 +59,16 @@ const transitions: Record<BookingStatus, BookingStatus[]> = {
     "expired",
     "cancelled",
   ],
+  "awaiting-payment": [
+    "pending-confirmation",
+    "confirmed",
+    "payment-failed",
+    "payment-received-slot-unavailable",
+    "expired",
+    "cancelled",
+  ],
+  "payment-failed": [],
+  "payment-received-slot-unavailable": ["confirmed", "cancelled"],
   "request-submitted": [
     "pending-confirmation",
     "confirmed",

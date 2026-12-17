@@ -17,7 +17,7 @@ VITE_INVENIE_STOREFRONT_URL=https://app.invenie.com/store/tamlois
 VITE_DEFAULT_PAYMENT_MODE=clinic
 ```
 
-Firebase Web identifiers are browser-visible configuration, not secrets. Never put a service account, Paystack secret or mail-provider key in a `VITE_*` variable. `VITE_BOOKING_API_URL` is not used.
+Firebase Web identifiers are browser-visible configuration, not secrets. Never put a service account, Paystack secret or mail-provider key in a `VITE_*` variable. `VITE_PAYMENT_API_BASE_URL` contains only the public Netlify API origin.
 
 ## 2. Enable Authentication providers
 
@@ -31,7 +31,7 @@ If Anonymous is disabled, customers receive “Online booking is not enabled yet
 Create the sole owner in **Authentication → Users → Add user**, then copy the User UID. Put the UID in these three places:
 
 - `ownerUid()` in `firestore.rules` — authoritative;
-- `OWNER_UID` in `functions/src/domain.ts` — authoritative for callable Functions;
+- `FIREBASE_OWNER_UID` in Netlify — authorizes owner-only payment API operations;
 - `VITE_FIREBASE_ADMIN_UID` — routing and feedback only.
 
 Firestore Rules cannot read Vite, `.env.local` or GitHub variables. Creating another Email/Password user does not grant access because its UID differs. There is no custom claim or signup bootstrap.
@@ -115,7 +115,7 @@ CI already installs Java 21. Rules tests cover anonymous ownership, denied booki
 
 1. Create the replacement Email/Password user and copy its UID.
 2. Replace `ownerUid()` in `firestore.rules`.
-3. Replace `OWNER_UID` in `functions/src/domain.ts` and deploy Functions.
+3. Replace the `FIREBASE_OWNER_UID` Netlify environment variable and redeploy the Netlify backend.
 4. Replace `VITE_FIREBASE_ADMIN_UID` locally and in GitHub variables.
 5. Deploy the Rules and rebuild the frontend.
 6. Verify the new owner is allowed and the old UID is denied.
@@ -123,4 +123,4 @@ CI already installs Java 21. Rules tests cover anonymous ownership, denied booki
 
 ## 7. Deliberate limitations
 
-Cloud Functions and a billing-enabled Firebase project are required for Paystack booking payments. Featured product management uses the Firestore Web SDK and does not require a product-sync Function. Rules cannot fully prove that a malicious browser created every consecutive Trichology unit derived from duration; the existing booking Functions provide the trusted payment boundary. Production email remains unavailable until a provider is configured.
+Paystack booking payments use the separate Netlify Functions API, so Firebase may remain on Spark and no Firebase Cloud Functions deployment is required. Featured product management uses the Firestore Web SDK. Rules cannot fully prove that a malicious browser created every consecutive Trichology unit derived from duration; the Netlify payment backend provides the trusted payment boundary for paid bookings. Production email remains unavailable until a provider is configured. See [`NETLIFY_DEPLOYMENT.md`](../NETLIFY_DEPLOYMENT.md).

@@ -1,8 +1,10 @@
-import { httpsCallable } from "firebase/functions";
+import { getLimitedUseToken, getToken } from "firebase/app-check";
 import {
+  appCheck,
+  appCheckConfigurationError,
+  auth,
   ensureAnonymousBookingUser,
   firebaseEnabled,
-  functions,
 } from "../lib/firebase";
 import type {
   PaymentProvider,
@@ -13,12 +15,25 @@ import type {
 
 const RECOVERY_KEY = "tamlois-payment-reservation-v1";
 
-export class FirebasePaystackPaymentProvider implements PaymentProvider {
+const paymentApiBaseUrl = String(
+  import.meta.env.VITE_PAYMENT_API_BASE_URL ?? "",
+)
+  .trim()
+  .replace(/\/$/, "");
+
+export const paymentApiConfigured =
+  firebaseEnabled &&
+  Boolean(paymentApiBaseUrl) &&
+  Boolean(appCheck) &&
+  !appCheckConfigurationError;
+
+export class NetlifyPaystackPaymentProvider implements PaymentProvider {
   async reserve(request: ReservePaymentRequest) {
     await ensureAnonymousBookingUser();
     const result = await call<ReservePaymentRequest, ReservationResult>(
-      "reserveBookingAndInitializePayment",
+      "reserve",
       request,
+      true,
     );
     savePaymentRecovery(result);
     return result;
@@ -29,7 +44,7 @@ export class FirebasePaystackPaymentProvider implements PaymentProvider {
     const result = await call<
       { bookingId: string; paystackReference: string },
       PaymentStatusResult
-    >("verifyPaystackPayment", { bookingId, paystackReference });
+    >("verify", { bookingId, paystackReference });
     savePaymentStatus(result);
     return result;
   }
@@ -37,7 +52,7 @@ export class FirebasePaystackPaymentProvider implements PaymentProvider {
   async status(bookingId: string) {
     await ensureAnonymousBookingUser();
     const result = await call<{ bookingId: string }, PaymentStatusResult>(
-      "getBookingPaymentStatus",
+      "status",
       { bookingId },
     );
     savePaymentStatus(result);
@@ -46,21 +61,21 @@ export class FirebasePaystackPaymentProvider implements PaymentProvider {
 
   reverify(bookingId: string, reason: string) {
     return call<{ bookingId: string; reason: string }, PaymentStatusResult>(
-      "reverifyPaystackPayment",
+      "reverify",
       { bookingId, reason },
     );
   }
 
   cancel(bookingId: string, reason: string) {
     return call<{ bookingId: string; reason: string }, PaymentStatusResult>(
-      "cancelBookingAsAdmin",
+      "cancel",
       { bookingId, reason },
     );
   }
 
   cleanupExpired(limit = 25) {
     return call<{ limit: number }, { scanned: number; expired: number }>(
-      "cleanupExpiredReservationsAsAdmin",
+      "cleanup",
       { limit },
     );
   }
@@ -141,24 +156,68 @@ export class MockPaymentProvider implements PaymentProvider {
   }
 }
 
-async function call<Input, Output>(name: string, input: Input) {
-  if (!functions)
-    throw new Error("The secure payment service is not configured.");
-  const callable = httpsCallable<Input, Output>(functions, name, {
-    timeout: 30_000,
-    // The reservation callable consumes a replay-protected App Check token.
-    // Firebase requires the matching limited-use token option on the web client.
-    limitedUseAppCheckTokens:
-      name === "reserveBookingAndInitializePayment",
-  });
+async function call<Input, Output>(
+  operation: string,
+  input: Input,
+  limitedUseAppCheckToken = false,
+) {
+  if (!paymentApiBaseUrl)
+    throw new Error("The secure payment API URL is not configured.");
+  if (appCheckConfigurationError) throw new Error(appCheckConfigurationError);
+  const user = auth?.currentUser;
+  if (!user)
+    throw new Error("A secure Firebase booking session is required.");
+  if (!appCheck)
+    throw new Error("Firebase App Check is not available for secure payments.");
+
+  const [idToken, appCheckResult] = await Promise.all([
+    user.getIdToken(),
+    limitedUseAppCheckToken
+      ? getLimitedUseToken(appCheck)
+      : getToken(appCheck),
+  ]);
+  const controller = new AbortController();
+  const timeout = window.setTimeout(() => controller.abort(), 30_000);
   try {
-    return (await callable(input)).data;
+    const response = await fetch(
+      `${paymentApiBaseUrl}/api/payments/${encodeURIComponent(operation)}`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          "Content-Type": "application/json",
+          "X-Firebase-AppCheck": appCheckResult.token,
+        },
+        body: JSON.stringify(input),
+        signal: controller.signal,
+      },
+    );
+    const body = (await response.json().catch(() => null)) as
+      | Output
+      | { error?: { message?: string } }
+      | null;
+    if (!response.ok) {
+      const message =
+        body && typeof body === "object" && "error" in body
+          ? body.error?.message
+          : undefined;
+      throw new Error(
+        message || "The secure payment service is temporarily unavailable.",
+      );
+    }
+    return body as Output;
   } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError")
+      throw new Error(
+        "The secure payment service took too long to respond. Please retry.",
+      );
     const message =
       error && typeof error === "object" && "message" in error
         ? String(error.message)
         : "The secure payment service is temporarily unavailable.";
-    throw new Error(message.replace(/^Firebase:\s*/i, ""));
+    throw new Error(message);
+  } finally {
+    window.clearTimeout(timeout);
   }
 }
 
@@ -217,5 +276,5 @@ export function loadPaymentRecovery(): {
 }
 
 export const paymentProvider: PaymentProvider = firebaseEnabled
-  ? new FirebasePaystackPaymentProvider()
+  ? new NetlifyPaystackPaymentProvider()
   : new MockPaymentProvider();

@@ -26,6 +26,11 @@ const BookingConfirmationPage = lazy(() =>
     default: m.BookingConfirmationPage,
   })),
 );
+const PaymentCallbackPage = lazy(() =>
+  import("./pages/Booking").then((m) => ({
+    default: m.PaymentCallbackPage,
+  })),
+);
 const AboutPage = lazy(() =>
   import("./pages/ContentPages").then((m) => ({ default: m.AboutPage })),
 );
@@ -111,6 +116,10 @@ export default function App() {
           <Route
             path="/booking/confirmation"
             element={<BookingConfirmationPage />}
+          />
+          <Route
+            path="/booking/payment-callback"
+            element={<PaymentCallbackPage />}
           />
           <Route path="/results" element={<ResultsPage />} />
           <Route path="/gallery" element={<GalleryPage />} />

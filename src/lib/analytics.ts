@@ -5,6 +5,7 @@ export type AnalyticsEvent =
   | "booking_started"
   | "date_selected"
   | "booking_submitted"
+  | "payment_checkout_started"
   | "guide_requested"
   | "whatsapp_clicked"
   | "phone_clicked"

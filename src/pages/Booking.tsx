@@ -73,6 +73,12 @@ import {
   BookingAuthenticationError,
   firebaseEnabled,
 } from "../lib/firebase";
+import {
+  loadPaymentRecovery,
+  paymentApiConfigured,
+  paymentProvider,
+} from "../payments/provider";
+import { resolvePaymentReturn } from "../payments/callback";
 import { firebaseBookingAvailabilityRepository } from "../repositories/bookingAvailabilityRepository";
 import { bookingOperationsRepository } from "../repositories/bookingRepository";
 import {
@@ -1734,7 +1740,8 @@ function PaymentStep({
     settings.payment,
   );
   const modes = configuredPaymentModes(settings.payment);
-  const onlinePaymentUnavailable = firebaseEnabled && mode !== "clinic";
+  const onlinePaymentUnavailable =
+    firebaseEnabled && mode !== "clinic" && !paymentApiConfigured;
   const labels: Record<PaymentMode, string> = {
     full: "Pay in full",
     deposit_percentage: `${settings.payment.depositPercentage}% deposit`,
@@ -1776,8 +1783,7 @@ function PaymentStep({
           {onlinePaymentUnavailable && (
             <div className="mt-5">
               <Notice tone="warm">
-                This payment choice is configured, but secure online payment is
-                temporarily unavailable while Paystack processing is paused.
+                Secure online payment is temporarily unavailable.
                 Choose Pay at clinic if that option is available.
               </Notice>
             </div>
@@ -1818,7 +1824,9 @@ function PaymentStep({
                 ? "Initialising payment…"
                 : mode === "clinic"
                   ? "Confirming booking…"
-                  : "Processing demo payment…"}
+                  : firebaseEnabled
+                    ? "Opening secure Paystack checkout…"
+                    : "Processing demo payment…"}
             </p>
           )}
           <div className="mt-6 flex flex-wrap gap-3">
@@ -1858,9 +1866,7 @@ function PaymentStep({
           <p className="mt-4 text-xs leading-5 text-[var(--muted)]">
             {mode === "clinic"
               ? "Pay at the clinic. No card details are collected."
-              : onlinePaymentUnavailable
-                ? "No payment will be collected or recorded until secure online processing is restored."
-                : "Demo payment. No card details or real money are collected."}
+              :""}
           </p>
         </>
       )}
@@ -2331,10 +2337,75 @@ export default function BookingPage() {
 
   async function pay(fail = false) {
     setValidation("");
-    if (firebaseEnabled)
-      return setValidation(
-        "Online payment is disabled. Choose pay at clinic to submit the booking request.",
-      );
+    if (firebaseEnabled) {
+      if (!paymentApiConfigured)
+        return setValidation(
+          "Secure online payment is not configured yet. Choose pay at clinic or contact Tamlois.",
+        );
+      if (
+        !service ||
+        !draft.date ||
+        !draft.time ||
+        !draft.policyConsent ||
+        !draft.policyConsent.policies.length
+      )
+        return setValidation(
+          "Complete the service, appointment and policy steps before paying.",
+        );
+      const parsed = bookingSchema.safeParse(details);
+      if (!parsed.success) {
+        setValidation(parsed.error.issues[0].message);
+        updateDraft({ step: 4 });
+        return;
+      }
+      setSubmittingBooking(true);
+      setPaymentState("initialised");
+      try {
+        const currentPolicies = await publicBookingConfiguration.policies();
+        if (!isPolicyConsentCurrent(currentPolicies, draft.policyConsent)) {
+          setPoliciesCatalog(currentPolicies);
+          updateDraft({ policyConsent: undefined });
+          setPaymentState("not-started");
+          setValidation(
+            currentPolicies.length
+              ? "The booking policies changed. Review and accept the current policies before submitting."
+              : "Booking is paused because no booking policies are currently available.",
+          );
+          return;
+        }
+        setPaymentState("processing");
+        const reservation = await paymentProvider.reserve({
+          requestId: draft.bookingId,
+          serviceId: service.id,
+          extraIds: selectedExtras.map((extra) => extra.id),
+          date: draft.date,
+          startTime: draft.time,
+          details: parsed.data,
+          intakeResponses: draft.intakeResponses,
+          policyConsent: draft.policyConsent,
+          paymentOption: paymentMode as Exclude<PaymentMode, "disabled">,
+        });
+        if (!reservation.authorizationUrl)
+          throw new Error(
+            "Paystack checkout could not be opened. Please retry.",
+          );
+        analytics.track("payment_checkout_started", {
+          service: service.id,
+          payment: paymentMode,
+        });
+        window.location.assign(reservation.authorizationUrl);
+      } catch (error) {
+        setPaymentState("failed");
+        setValidation(
+          error instanceof Error
+            ? error.message
+            : "Payment could not be started. Please retry.",
+        );
+      } finally {
+        setSubmittingBooking(false);
+      }
+      return;
+    }
     setPaymentState("initialised");
     await new Promise((resolve) => window.setTimeout(resolve, 250));
     setPaymentState("processing");
@@ -2629,6 +2700,113 @@ function calendarHref(booking: Booking) {
     "END:VCALENDAR",
   ].join("\r\n");
   return `data:text/calendar;charset=utf-8,${encodeURIComponent(body)}`;
+}
+
+export function PaymentCallbackPage() {
+  const [search] = useSearchParams();
+  const navigate = useNavigate();
+  const recovery = useMemo(() => loadPaymentRecovery(), []);
+  const bookingId = search.get("booking") || recovery?.bookingId || "";
+  const paystackReference =
+    search.get("reference") ||
+    search.get("trxref") ||
+    recovery?.paystackReference ||
+    "";
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<"checking" | "pending" | "failed">(
+    "checking",
+  );
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    async function verifyPayment() {
+      if (!bookingId) {
+        setState("failed");
+        setMessage(
+          "This payment return does not include a booking reference. Contact Tamlois with your Paystack receipt.",
+        );
+        return;
+      }
+      setState("checking");
+      setMessage("");
+      try {
+        const result = paystackReference
+          ? await paymentProvider.verify(bookingId, paystackReference)
+          : await paymentProvider.status(bookingId);
+        if (!active) return;
+        const outcome = resolvePaymentReturn(result);
+        if (outcome.kind === "confirmed") {
+          bookingDraftRepository.clear();
+          navigate(`/booking/confirmation?booking=${result.bookingId}`, {
+            replace: true,
+          });
+          return;
+        }
+        if (outcome.kind === "pending") {
+          setState("pending");
+          setMessage(outcome.message);
+          return;
+        }
+        setState("failed");
+        setMessage(outcome.message);
+      } catch (error) {
+        if (!active) return;
+        setState("failed");
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : "The payment could not be verified right now.",
+        );
+      }
+    }
+    void verifyPayment();
+    return () => {
+      active = false;
+    };
+  }, [attempt, bookingId, navigate, paystackReference]);
+
+  return (
+    <>
+      <SEO
+        title="Verify appointment payment"
+        description="Confirming your Tamlois appointment payment securely."
+      />
+      <section className="section-space">
+        <div className="container-shell max-w-2xl">
+          <div className="surface p-8 text-center md:p-10" role="status">
+            <span className="status">Secure payment verification</span>
+            <h1 className="page-title mx-auto mt-5">
+              {state === "checking"
+                ? "Checking your payment"
+                : state === "pending"
+                  ? "Payment is still processing"
+                  : "Payment needs attention"}
+            </h1>
+            <p className="mx-auto mt-4 max-w-xl leading-7 text-[var(--muted)]">
+              {state === "checking"
+                ? "Please keep this page open while Tamlois verifies the transaction directly with Paystack."
+                : message}
+            </p>
+            {state !== "checking" && (
+              <div className="mt-7 flex flex-wrap justify-center gap-3">
+                <button
+                  className="btn btn-primary"
+                  type="button"
+                  onClick={() => setAttempt((value) => value + 1)}
+                >
+                  Check payment again
+                </button>
+                <Link className="btn btn-secondary" to="/contact">
+                  Contact Tamlois
+                </Link>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+    </>
+  );
 }
 
 export function BookingConfirmationPage() {

@@ -34,12 +34,12 @@ export default function GalleryPage() {
     <>
       <SEO
         title="Gallery"
-        description="Explore Tamlois natural-hair styling and clearly identified editorial reference imagery."
+        description="Explore genuine Tamlois salon care, trichology spaces and clinic interiors."
       />
       <PageIntro
         tone="editorial"
-        title="Texture, technique and a considered approach"
-        text="Tamlois imagery is identified separately from licensed editorial placeholders. Nothing is presented as a client result unless written consent and honest context are confirmed."
+        title="Inside Tamlois: care in every detail"
+        text="Genuine moments from the Tamlois salon, trichology spaces and clinic environment."
       />
       <section className="gallery-section section-space">
         <div className="container-shell">
