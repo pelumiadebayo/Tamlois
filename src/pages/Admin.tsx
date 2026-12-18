@@ -77,7 +77,7 @@ import type {
 const adminLinks = [
   ["/admin", "Overview", LayoutDashboard],
   ["/admin/services", "Services", Package],
-  ["/admin/products", "Products", ShoppingBag],
+  ["/admin/products", "Featured Products", ShoppingBag],
   ["/admin/bookings", "Bookings", Users],
   ["/admin/availability", "Availability", CalendarClock],
   ["/admin/settings", "Settings", Settings],
@@ -111,6 +111,320 @@ function DurationSelectOptions({ current }: { current: number }) {
         </option>
       ))}
     </>
+  );
+}
+
+function humanizeBookingValue(value: string) {
+  return value
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replaceAll("_", " ")
+    .replaceAll("-", " ")
+    .replace(/^./, (first) => first.toUpperCase());
+}
+
+function displayBookingResponse(value: string | string[] | boolean) {
+  if (Array.isArray(value)) return value.join(", ");
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  return value || "Not provided";
+}
+
+function BookingDetailsDialog({
+  booking,
+  onClose,
+}: {
+  booking: Booking;
+  onClose: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const intakeDetails = [
+    ["Concern", booking.concern],
+    ["What they hope to achieve", booking.hopes],
+    ["How long it has been present", booking.concernDuration],
+    ["Previous professional treatment", booking.priorProfessionalTreatment],
+    ["Products or treatments used", booking.productsTreatments],
+    ["Customer note", booking.note],
+  ].filter(([, value]) => Boolean(value));
+  const additionalResponses = Object.entries(booking.intakeResponses ?? {}).filter(
+    ([, value]) => {
+      if (Array.isArray(value)) return value.length > 0;
+      if (typeof value === "string") return value.trim().length > 0;
+      return typeof value === "boolean";
+    },
+  );
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (!dialog.open) {
+      if (typeof dialog.showModal === "function") dialog.showModal();
+      else dialog.setAttribute("open", "");
+    }
+  }, []);
+
+  function close() {
+    const dialog = dialogRef.current;
+    if (dialog?.open && typeof dialog.close === "function") dialog.close();
+    else onClose();
+  }
+
+  return (
+    <dialog
+      ref={dialogRef}
+      className="admin-booking-dialog"
+      aria-labelledby="booking-details-title"
+      onCancel={(event) => {
+        event.preventDefault();
+        close();
+      }}
+      onClose={onClose}
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}
+    >
+      <div className="admin-booking-dialog-scroll">
+        <header className="sticky top-0 z-10 flex items-start justify-between gap-5 border-b border-[var(--line)] bg-[rgba(250,248,242,.96)] px-5 py-5 backdrop-blur-sm sm:px-7">
+          <div className="min-w-0">
+            <p className="text-xs font-bold uppercase tracking-[.14em] text-[var(--forest-700)]">
+              Booking record · {booking.reference || "No reference"}
+            </p>
+            <h2
+              id="booking-details-title"
+              className="mt-2 font-display text-3xl leading-none text-[var(--forest-950)] sm:text-4xl"
+            >
+              {booking.fullName || "Customer details"}
+            </h2>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <span className="status capitalize">
+                {humanizeBookingValue(booking.status)}
+              </span>
+              <span className="status capitalize">
+                {humanizeBookingValue(booking.paymentStatus)}
+              </span>
+            </div>
+          </div>
+          <button
+            autoFocus
+            type="button"
+            className="icon-button shrink-0"
+            aria-label="Close booking details"
+            onClick={close}
+          >
+            <X size={19} />
+          </button>
+        </header>
+
+        <div className="grid gap-6 p-5 sm:p-7 lg:grid-cols-2">
+          <section className="rounded-[14px] border border-[var(--line)] bg-white p-5">
+            <p className="text-xs font-bold uppercase tracking-[.14em] text-[var(--forest-700)]">
+              Appointment
+            </p>
+            <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-4 text-sm">
+              <div>
+                <dt className="text-xs text-[var(--muted)]">Date</dt>
+                <dd className="mt-1 font-bold">{booking.date}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[var(--muted)]">Time</dt>
+                <dd className="mt-1 font-bold">
+                  {booking.startTime}–{booking.endTime}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[var(--muted)]">Category</dt>
+                <dd className="mt-1 capitalize">{booking.category}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[var(--muted)]">Total duration</dt>
+                <dd className="mt-1">{formatDuration(booking.totalDuration)}</dd>
+              </div>
+              {booking.salonSessionId && (
+                <div className="col-span-2">
+                  <dt className="text-xs text-[var(--muted)]">Salon session</dt>
+                  <dd className="mt-1 capitalize">
+                    {booking.salonSessionId} session
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </section>
+
+          <section className="rounded-[14px] border border-[var(--line)] bg-white p-5">
+            <p className="text-xs font-bold uppercase tracking-[.14em] text-[var(--forest-700)]">
+              Customer
+            </p>
+            <dl className="mt-4 grid gap-4 text-sm">
+              <div>
+                <dt className="text-xs text-[var(--muted)]">Full name</dt>
+                <dd className="mt-1 font-bold">
+                  {booking.fullName || "Not recorded"}
+                </dd>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="min-w-0">
+                  <dt className="text-xs text-[var(--muted)]">Email</dt>
+                  <dd className="mt-1 break-words">
+                    {booking.email ? (
+                      <a className="font-semibold underline-offset-4 hover:underline" href={`mailto:${booking.email}`}>
+                        {booking.email}
+                      </a>
+                    ) : (
+                      "Not recorded"
+                    )}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs text-[var(--muted)]">Phone</dt>
+                  <dd className="mt-1">
+                    {booking.phone ? (
+                      <a className="font-semibold underline-offset-4 hover:underline" href={`tel:${booking.phone}`}>
+                        {booking.phone}
+                      </a>
+                    ) : (
+                      "Not recorded"
+                    )}
+                  </dd>
+                </div>
+              </div>
+              {booking.preferredContact && (
+                <div>
+                  <dt className="text-xs text-[var(--muted)]">Preferred contact</dt>
+                  <dd className="mt-1 capitalize">{booking.preferredContact}</dd>
+                </div>
+              )}
+            </dl>
+          </section>
+
+          <section className="rounded-[14px] border border-[var(--line)] bg-white p-5">
+            <div className="flex items-end justify-between gap-4">
+              <p className="text-xs font-bold uppercase tracking-[.14em] text-[var(--forest-700)]">
+                Service breakdown
+              </p>
+              <span className="text-xs text-[var(--muted)]">Cost</span>
+            </div>
+            <div className="mt-4 divide-y divide-[var(--line)] border-y border-[var(--line)]">
+              <div className="flex justify-between gap-4 py-3 text-sm">
+                <div>
+                  <p className="font-bold">
+                    {booking.serviceSnapshot.name || booking.serviceName}
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--muted)]">
+                    Main service · {formatDuration(booking.serviceSnapshot.duration)}
+                  </p>
+                </div>
+                <span className="shrink-0 font-semibold">
+                  {currency(booking.serviceSnapshot.price)}
+                </span>
+              </div>
+              {booking.extras.map((extra) => (
+                <div className="flex justify-between gap-4 py-3 text-sm" key={extra.id}>
+                  <div>
+                    <p className="font-semibold">{extra.name}</p>
+                    <p className="mt-1 text-xs text-[var(--muted)]">
+                      Optional extra · {formatDuration(extra.duration)}
+                    </p>
+                  </div>
+                  <span className="shrink-0 font-semibold">
+                    {currency(extra.price)}
+                  </span>
+                </div>
+              ))}
+              {booking.extras.length === 0 && (
+                <p className="py-3 text-xs text-[var(--muted)]">
+                  No optional extras were added.
+                </p>
+              )}
+            </div>
+            <div className="mt-4 flex items-baseline justify-between gap-4">
+              <span className="font-bold">Booking total</span>
+              <strong className="font-display text-2xl text-[var(--forest-950)]">
+                {currency(booking.subtotal)}
+              </strong>
+            </div>
+          </section>
+
+          <section className="rounded-[14px] border border-[var(--line)] bg-[var(--forest-50)] p-5">
+            <p className="text-xs font-bold uppercase tracking-[.14em] text-[var(--forest-700)]">
+              Payment
+            </p>
+            <dl className="mt-4 grid grid-cols-2 gap-4 text-sm">
+              <div>
+                <dt className="text-xs text-[var(--muted)]">Payment choice</dt>
+                <dd className="mt-1 font-semibold">
+                  {humanizeBookingValue(booking.paymentMode)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[var(--muted)]">Status</dt>
+                <dd className="mt-1 font-semibold">
+                  {humanizeBookingValue(booking.paymentStatus)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[var(--muted)]">Due at booking</dt>
+                <dd className="mt-1">{currency(booking.amountDueNow)}</dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[var(--muted)]">Amount paid</dt>
+                <dd className="mt-1 font-bold text-[var(--forest-800)]">
+                  {currency(booking.amountPaid)}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs text-[var(--muted)]">Balance due</dt>
+                <dd className="mt-1 font-bold">{currency(booking.balanceDue)}</dd>
+              </div>
+              {booking.paymentReference && (
+                <div className="min-w-0">
+                  <dt className="text-xs text-[var(--muted)]">Paystack reference</dt>
+                  <dd className="mt-1 break-all text-xs">
+                    {booking.paymentReference}
+                  </dd>
+                </div>
+              )}
+            </dl>
+          </section>
+
+          {(intakeDetails.length > 0 || additionalResponses.length > 0) && (
+            <section className="rounded-[14px] border border-[var(--line)] bg-white p-5 lg:col-span-2">
+              <p className="text-xs font-bold uppercase tracking-[.14em] text-[var(--forest-700)]">
+                Additional booking information
+              </p>
+              <dl className="mt-4 grid gap-x-8 gap-y-5 md:grid-cols-2">
+                {intakeDetails.map(([label, value]) => (
+                  <div key={label}>
+                    <dt className="text-xs text-[var(--muted)]">{label}</dt>
+                    <dd className="mt-1 whitespace-pre-wrap text-sm leading-6">
+                      {value}
+                    </dd>
+                  </div>
+                ))}
+                {additionalResponses.map(([key, value]) => (
+                  <div key={key}>
+                    <dt className="text-xs text-[var(--muted)]">
+                      {humanizeBookingValue(key)}
+                    </dt>
+                    <dd className="mt-1 whitespace-pre-wrap text-sm leading-6">
+                      {displayBookingResponse(value)}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )}
+
+          {booking.internalNotes && (
+            <section className="rounded-[14px] border border-[var(--line)] bg-[#fffaf0] p-5 lg:col-span-2">
+              <p className="text-xs font-bold uppercase tracking-[.14em] text-[var(--forest-700)]">
+                Internal note
+              </p>
+              <p className="mt-3 whitespace-pre-wrap text-sm leading-6">
+                {booking.internalNotes}
+              </p>
+            </section>
+          )}
+        </div>
+      </div>
+    </dialog>
   );
 }
 
@@ -559,6 +873,8 @@ export function AdminDashboardPage() {
 export function AdminServicesPage() {
   const [items, setItems] = useState<Service[]>([]);
   const [query, setQuery] = useState("");
+  const [typeFilter, setTypeFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const load = () => {
     setState("loading");
@@ -577,6 +893,15 @@ export function AdminServicesPage() {
     await serviceRepository.save({ ...item, active: !item.active });
     load();
   }
+  const filteredItems = items.filter(
+    (item) =>
+      item.name.toLowerCase().includes(query.trim().toLowerCase()) &&
+      (typeFilter === "all" || item.type === typeFilter) &&
+      (statusFilter === "all" ||
+        (statusFilter === "active" ? item.active : !item.active)),
+  );
+  const filtersApplied =
+    Boolean(query.trim()) || typeFilter !== "all" || statusFilter !== "all";
   return (
     <>
       <AdminHeading
@@ -605,20 +930,84 @@ export function AdminServicesPage() {
           </div>
         )}
         {state === "ready" && items.length > 0 && <>
-        <div className="p-4">
-          <div className="relative max-w-sm">
-            <Search
-              size={17}
-              className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--muted)]"
-            />
-            <input
-              className="control pl-10"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search services"
-            />
+        <div className="border-b border-[var(--line)] p-4">
+          <div className="grid gap-3 md:grid-cols-[minmax(240px,1fr)_190px_190px]">
+            <div className="relative">
+              <label className="sr-only" htmlFor="service-search">
+                Search services
+              </label>
+              <Search
+                size={17}
+                className="absolute left-4 top-1/2 -translate-y-1/2 text-[var(--muted)]"
+                aria-hidden="true"
+              />
+              <input
+                id="service-search"
+                className="control pl-10"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search services"
+              />
+            </div>
+            <div>
+              <label className="sr-only" htmlFor="service-type-filter">
+                Filter services by type
+              </label>
+              <select
+                id="service-type-filter"
+                className="control"
+                value={typeFilter}
+                onChange={(event) => setTypeFilter(event.target.value)}
+              >
+                <option value="all">All types</option>
+                <option value="service">Service</option>
+                <option value="consultation">Consultation</option>
+                <option value="package">Package</option>
+              </select>
+            </div>
+            <div>
+              <label className="sr-only" htmlFor="service-status-filter">
+                Filter services by status
+              </label>
+              <select
+                id="service-status-filter"
+                className="control"
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+              >
+                <option value="all">All statuses</option>
+                <option value="active">Active</option>
+                <option value="hidden">Hidden</option>
+              </select>
+            </div>
           </div>
+          <p className="mt-3 text-xs text-[var(--muted)]" aria-live="polite">
+            Showing {filteredItems.length} of {items.length} services
+          </p>
         </div>
+        {filteredItems.length === 0 ? (
+          <div className="p-10 text-center" role="status">
+            <h2 className="font-display text-2xl text-[var(--forest-950)]">
+              No matching services
+            </h2>
+            <p className="mt-2 text-sm text-[var(--muted)]">
+              Try another search, type or status.
+            </p>
+            {filtersApplied && (
+              <button
+                type="button"
+                className="btn btn-secondary mt-5"
+                onClick={() => {
+                  setQuery("");
+                  setTypeFilter("all");
+                  setStatusFilter("all");
+                }}
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead className="bg-[var(--forest-50)] text-xs text-[var(--muted)]">
@@ -633,11 +1022,7 @@ export function AdminServicesPage() {
               </tr>
             </thead>
             <tbody>
-              {items
-                .filter((item) =>
-                  item.name.toLowerCase().includes(query.toLowerCase()),
-                )
-                .map((item) => (
+              {filteredItems.map((item) => (
                   <tr key={item.id} className="border-t border-[var(--line)]">
                     <td className="p-4 tabular-nums">{item.order}</td>
                     <td className="p-4">
@@ -671,6 +1056,7 @@ export function AdminServicesPage() {
             </tbody>
           </table>
         </div>
+        )}
         </>}
       </div>
       <BookingConfiguration />
@@ -1507,6 +1893,7 @@ export function AdminServiceEditorPage() {
 
 export function AdminBookingsPage() {
   const [items, setItems] = useState<Booking[]>([]);
+  const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("all");
   const [category, setCategory] = useState("all");
@@ -1646,16 +2033,29 @@ export function AdminBookingsPage() {
         {filtered.map((item) => (
           <article
             key={item.id}
-            className="surface grid gap-4 p-5 xl:grid-cols-[1fr_1fr_auto] xl:items-center"
+            className="surface grid gap-4 p-5 xl:grid-cols-[minmax(220px,.9fr)_minmax(260px,1.1fr)_auto] xl:items-center"
           >
-            <div>
-              <p className="font-bold">{item.fullName}</p>
+            <div className="min-w-0">
+              <p className="font-bold">
+                {item.fullName || "Customer name unavailable"}
+              </p>
+              <a
+                className="mt-1 block break-words text-xs font-semibold text-[var(--forest-800)] underline-offset-4 hover:underline focus-visible:underline"
+                href={item.email ? `mailto:${item.email}` : undefined}
+              >
+                {item.email || "No email recorded"}
+              </a>
               <p className="mt-1 text-xs text-[var(--muted)]">
-                {item.reference} · {item.phone}
+                {item.phone || "No phone recorded"} · {item.reference || "No reference"}
               </p>
             </div>
-            <div>
+            <div className="min-w-0">
               <p className="text-sm font-semibold">{item.serviceName}</p>
+              {item.extras.length > 0 && (
+                <p className="mt-1 text-xs text-[var(--muted)]">
+                  + {item.extras.map((extra) => extra.name).join(", ")}
+                </p>
+              )}
               <p className="mt-1 text-xs text-[var(--muted)]">
                 {item.date} at {item.startTime} · Payment:{" "}
                 <span className="capitalize">
@@ -1670,9 +2070,21 @@ export function AdminBookingsPage() {
                     : " · No balance due"}
                 </p>
               )}
+              <p className="mt-1 text-xs font-bold text-[var(--forest-950)]">
+                Total {currency(item.subtotal)}
+              </p>
             </div>
             <div className="flex flex-wrap gap-2">
-              <span className="status capitalize">{item.status}</span>
+              <button
+                type="button"
+                className="btn btn-secondary min-h-9 py-2"
+                aria-label={`View full details for ${item.fullName || item.reference}`}
+                onClick={() => setSelectedBooking(item)}
+              >
+                View details
+                <ChevronRight size={16} aria-hidden="true" />
+              </button>
+              {/* <span className="status capitalize">{item.status}</span> */}
               {["request-submitted", "pending-confirmation"].includes(
                 item.status,
               ) && (
@@ -1754,6 +2166,12 @@ export function AdminBookingsPage() {
           </div>
         )}
       </div>
+      {selectedBooking && (
+        <BookingDetailsDialog
+          booking={selectedBooking}
+          onClose={() => setSelectedBooking(null)}
+        />
+      )}
     </>
   );
 }
@@ -2913,12 +3331,7 @@ export function AdminSettingsPage() {
           Payment settings saved.
         </p>
       )}
-      <div className="mt-7 rounded-[14px] bg-[#fff0df] p-5 text-sm leading-6 text-[#713f1b]">
-        <strong>Launch checklist:</strong> Firebase, owner account, App Check,
-        contact information, policies, payment verification, email delivery,
-        Invenie Storefront link verification and analytics remain manual
-        configuration items.
-      </div>
+     
     </>
   );
 }

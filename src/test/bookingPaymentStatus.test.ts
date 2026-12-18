@@ -38,4 +38,35 @@ describe("booking payment status hydration", () => {
       paymentStatus: "partially-paid",
     });
   });
+
+  it("hydrates customer and cost details from legacy booking fields", () => {
+    const booking = bookingFromFirestore("legacy-booking", {
+      bookingReference: "TAM-LEGACY",
+      serviceType: "salon",
+      serviceId: "service-one",
+      serviceName: "Natural hair care",
+      subtotal: 32_500,
+      fullName: "Ada Okafor",
+      email: "ada@example.com",
+      phone: "08012345678",
+      extras: [
+        {
+          id: "extra-one",
+          name: "Clay detox",
+          price: 8_500,
+          duration: 30,
+        },
+      ],
+    });
+
+    expect(booking).toMatchObject({
+      reference: "TAM-LEGACY",
+      serviceName: "Natural hair care",
+      fullName: "Ada Okafor",
+      email: "ada@example.com",
+      phone: "08012345678",
+      subtotal: 32_500,
+      extras: [{ name: "Clay detox", price: 8_500 }],
+    });
+  });
 });

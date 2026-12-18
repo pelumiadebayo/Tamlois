@@ -1439,6 +1439,28 @@ img {
   background: var(--color-overlay-scrim);
   backdrop-filter: blur(3px);
 }
+.admin-booking-dialog {
+  width: min(960px, calc(100vw - 2rem));
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  overflow: hidden;
+  border: 0;
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--forest-950);
+  padding: 0;
+  box-shadow: 0 28px 90px var(--shadow-brand-strong);
+}
+.admin-booking-dialog::backdrop {
+  background: var(--color-overlay-scrim);
+  backdrop-filter: blur(3px);
+}
+.admin-booking-dialog-scroll {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 .salon-session-panel {
   padding: 1.5rem;
 }

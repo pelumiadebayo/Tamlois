@@ -85,7 +85,10 @@ function timestampToIso(value: unknown) {
 }
 
 export function bookingFromFirestore(id: string, data: DocumentData): Booking {
-  const customer = (data.customer ?? {}) as Record<string, unknown>;
+  const customer = (data.customer ??
+    data.details ??
+    data.customerSnapshot ??
+    data) as Record<string, unknown>;
   const storedService = (data.serviceSnapshot ?? {}) as Record<string, unknown>;
   const serviceSnapshot: Booking["serviceSnapshot"] = {
     id: String(storedService.id ?? data.serviceId ?? ""),
@@ -103,20 +106,23 @@ export function bookingFromFirestore(id: string, data: DocumentData): Booking {
       storedService.preparation ?? data.preparationSnapshot ?? "",
     ),
   };
-  const extras = Array.isArray(data.extrasSnapshot)
-    ? data.extrasSnapshot.map((value: unknown) => {
-        const extra = (value ?? {}) as Record<string, unknown>;
-        return {
-          id: String(extra.id ?? ""),
-          name: String(extra.name ?? ""),
-          price:
-            typeof extra.priceKobo === "number"
-              ? extra.priceKobo / 100
-              : Number(extra.price ?? 0),
-          duration: Number(extra.duration ?? 0),
-        };
-      })
-    : [];
+  const storedExtras = Array.isArray(data.extrasSnapshot)
+    ? data.extrasSnapshot
+    : Array.isArray(data.extras)
+      ? data.extras
+      : [];
+  const extras = storedExtras.map((value: unknown) => {
+    const extra = (value ?? {}) as Record<string, unknown>;
+    return {
+      id: String(extra.id ?? ""),
+      name: String(extra.name ?? ""),
+      price:
+        typeof extra.priceKobo === "number"
+          ? extra.priceKobo / 100
+          : Number(extra.price ?? 0),
+      duration: Number(extra.duration ?? 0),
+    };
+  });
   const subtotal =
     typeof data.subtotalKobo === "number"
       ? data.subtotalKobo / 100
@@ -130,7 +136,7 @@ export function bookingFromFirestore(id: string, data: DocumentData): Booking {
   );
   return {
     id,
-    reference: String(data.reference ?? ""),
+    reference: String(data.reference ?? data.bookingReference ?? ""),
     ownerUid: String(data.ownerUid ?? ""),
     category: data.serviceType === "salon" ? "salon" : "trichology",
     schedulingMode:
@@ -138,7 +144,9 @@ export function bookingFromFirestore(id: string, data: DocumentData): Booking {
         ? "salon-session"
         : "precise-time",
     serviceId: String(data.serviceId ?? ""),
-    serviceName: String(data.serviceNameSnapshot ?? ""),
+    serviceName: String(
+      data.serviceNameSnapshot ?? storedService.name ?? data.serviceName ?? "",
+    ),
     serviceSnapshot,
     extras,
     addressSnapshot: String(data.addressSnapshot ?? ""),
