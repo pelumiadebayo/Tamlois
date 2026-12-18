@@ -2,6 +2,13 @@ type NetlifyEnvironment = {
   env: { get(name: string): string | undefined };
 };
 
+export class EnvironmentConfigurationError extends Error {
+  constructor(public readonly variableName: string) {
+    super(`Missing required server configuration: ${variableName}`);
+    this.name = "EnvironmentConfigurationError";
+  }
+}
+
 function netlifyRuntime() {
   return (globalThis as typeof globalThis & { Netlify?: NetlifyEnvironment })
     .Netlify;
@@ -13,7 +20,7 @@ export function readEnvironment(name: string) {
 
 export function requireEnvironment(name: string) {
   const value = readEnvironment(name)?.trim();
-  if (!value) throw new Error(`Missing required server configuration: ${name}`);
+  if (!value) throw new EnvironmentConfigurationError(name);
   return value;
 }
 

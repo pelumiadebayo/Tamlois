@@ -9,7 +9,10 @@ import {
   reserveBookingSchema,
   reverifySchema,
 } from "./contracts.js";
-import { requireEnvironment } from "./env.js";
+import {
+  EnvironmentConfigurationError,
+  requireEnvironment,
+} from "./env.js";
 import { serverFirestore } from "./firebaseAdmin.js";
 import { ApiError } from "./http.js";
 import {
@@ -202,8 +205,40 @@ export async function finalizePaystackWebhook(
   }
 }
 
-function paymentApiError(error: unknown) {
+export function paymentApiError(error: unknown) {
   if (error instanceof ApiError) return error;
+  if (error instanceof EnvironmentConfigurationError)
+    return new ApiError(
+      503,
+      "server-configuration-missing",
+      `The secure payment service is missing the ${error.variableName} server setting.`,
+      { variable: error.variableName },
+    );
+  const dependencyCode = externalDependencyCode(error);
+  if (["7", "permission-denied", "PERMISSION_DENIED"].includes(dependencyCode))
+    return new ApiError(
+      503,
+      "firestore-permission-denied",
+      "The payment service account cannot access the Tamlois Firestore database.",
+    );
+  if (
+    [
+      "4",
+      "13",
+      "14",
+      "deadline-exceeded",
+      "internal",
+      "unavailable",
+      "DEADLINE_EXCEEDED",
+      "INTERNAL",
+      "UNAVAILABLE",
+    ].includes(dependencyCode)
+  )
+    return new ApiError(
+      503,
+      "firestore-unavailable",
+      "The Tamlois Firestore database is temporarily unavailable.",
+    );
   if (!(error instanceof PaymentServiceError)) return error;
   const status =
     error.code === "UNAUTHENTICATED"
@@ -224,6 +259,11 @@ function paymentApiError(error: unknown) {
   return new ApiError(status, error.code.toLowerCase(), error.message, {
     reason: error.code,
   });
+}
+
+function externalDependencyCode(error: unknown) {
+  if (!error || typeof error !== "object" || !("code" in error)) return "";
+  return String(error.code);
 }
 
 export function isPaymentOperation(value: string): value is PaymentOperation {

@@ -55,8 +55,8 @@ Netlify Functions have a combined environment-size limit. Use a compact service-
 3. Copy the complete JSON as a compact single-line value into Netlify's secret `FIREBASE_SERVICE_ACCOUNT_JSON`.
 4. Before saving, confirm the JSON contains `"project_id": "tamlois"`. The value must be the complete downloaded JSON object, not the Firebase web configuration, App Check service-agent address or only the private key.
 5. Give the variable the **Functions** scope and **Production** deploy context, then trigger a new production deployment. Changing the variable without redeploying does not update a running Function.
-4. Delete the downloaded local JSON after the Netlify secret is confirmed and retain it only in an approved password/secret manager if organizational policy requires a recovery copy.
-5. Never place the JSON in GitHub variables, `.env.example`, Vite variables, Firestore or the repository.
+6. Delete the downloaded local JSON after the Netlify secret is confirmed and retain it only in an approved password/secret manager if organizational policy requires a recovery copy.
+7. Never place the JSON in GitHub variables, `.env.example`, Vite variables, Firestore or the repository.
 
 The backend uses Admin SDK access only after verifying the caller. Admin SDK writes bypass Firestore Rules, so the HTTP layer verifies ID tokens, App Check, request schemas, origin and the fixed owner UID for administrative operations.
 
