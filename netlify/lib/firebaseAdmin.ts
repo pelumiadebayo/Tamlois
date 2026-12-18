@@ -14,7 +14,9 @@ let app: App | undefined;
 let firestore: Firestore | undefined;
 const APP_NAME = "tamlois-netlify";
 
-function parseServiceAccount(raw: string): ServiceAccount {
+type ParsedServiceAccount = ServiceAccount & { projectId: string };
+
+function parseServiceAccount(raw: string): ParsedServiceAccount {
   let value: unknown;
   try {
     value = JSON.parse(raw);
@@ -38,6 +40,19 @@ function parseServiceAccount(raw: string): ServiceAccount {
   return { projectId, clientEmail, privateKey };
 }
 
+function initializeProductionApp() {
+  const serviceAccount = parseServiceAccount(
+    requireEnvironment("FIREBASE_SERVICE_ACCOUNT_JSON"),
+  );
+  return initializeApp(
+    {
+      credential: cert(serviceAccount),
+      projectId: serviceAccount.projectId,
+    },
+    APP_NAME,
+  );
+}
+
 export function firebaseAdminApp() {
   if (app) return app;
   const existing = getApps().find((candidate) => candidate.name === APP_NAME);
@@ -49,13 +64,7 @@ export function firebaseAdminApp() {
   const emulatorProjectId = readEnvironment("GCLOUD_PROJECT") ?? "demo-tamlois-payments";
   app = process.env.FIRESTORE_EMULATOR_HOST
     ? initializeApp({ projectId: emulatorProjectId }, APP_NAME)
-    : initializeApp({
-        credential: cert(
-          parseServiceAccount(
-            requireEnvironment("FIREBASE_SERVICE_ACCOUNT_JSON"),
-          ),
-        ),
-      }, APP_NAME);
+    : initializeProductionApp();
   return app;
 }
 
