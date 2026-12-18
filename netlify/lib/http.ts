@@ -3,7 +3,11 @@ import {
   allowedFrontendOrigins,
   booleanEnvironment,
 } from "./env.js";
-import { serverAppCheck, serverAuth } from "./firebaseAdmin.js";
+import {
+  firebaseAdminProjectId,
+  serverAppCheck,
+  serverAuth,
+} from "./firebaseAdmin.js";
 
 const MAX_JSON_BYTES = 128 * 1024;
 
@@ -20,12 +24,14 @@ export class ApiError extends Error {
 }
 
 export interface IdentityVerifier {
+  projectId?(): string;
   verifyIdToken(token: string): Promise<Pick<DecodedIdToken, "uid">>;
   verifyAppCheckToken(token: string): Promise<unknown>;
 }
 
 function defaultIdentityVerifier(): IdentityVerifier {
   return {
+    projectId: () => firebaseAdminProjectId(),
     verifyIdToken: (token) => serverAuth().verifyIdToken(token),
     verifyAppCheckToken: (token) => serverAppCheck().verifyToken(token),
   };
@@ -95,10 +101,46 @@ export async function authenticateRequest(
       "A secure Firebase booking session is required.",
     );
 
+  const tokenProjectId = firebaseTokenProjectId(match[1]);
+  let configuredProjectId: string | undefined;
+  try {
+    configuredProjectId = verifier.projectId?.();
+  } catch (error) {
+    logIdentityConfigurationError("firebase-admin-initialization", error);
+    throw new ApiError(
+      503,
+      "auth-service-misconfigured",
+      "The secure booking service is not configured correctly. Please contact Tamlois.",
+    );
+  }
+  if (
+    configuredProjectId &&
+    tokenProjectId &&
+    configuredProjectId !== tokenProjectId
+  ) {
+    console.error("Payment API Firebase project mismatch", {
+      configuredProjectId,
+      tokenProjectId,
+    });
+    throw new ApiError(
+      503,
+      "firebase-project-mismatch",
+      "The secure booking service is connected to the wrong Firebase project. Please contact Tamlois.",
+    );
+  }
+
   let identity: Pick<DecodedIdToken, "uid">;
   try {
     identity = await verifier.verifyIdToken(match[1]);
-  } catch {
+  } catch (error) {
+    if (!isInvalidCustomerTokenError(error)) {
+      logIdentityConfigurationError("firebase-id-token-verification", error);
+      throw new ApiError(
+        503,
+        "auth-service-unavailable",
+        "The secure booking service could not verify this session. Please try again shortly.",
+      );
+    }
     throw new ApiError(
       401,
       "unauthenticated",
@@ -125,6 +167,39 @@ export async function authenticateRequest(
     }
   }
   return identity;
+}
+
+function firebaseTokenProjectId(token: string) {
+  try {
+    const payload = JSON.parse(
+      Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8"),
+    ) as { aud?: unknown };
+    return typeof payload.aud === "string" ? payload.aud : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function firebaseErrorCode(error: unknown) {
+  if (!error || typeof error !== "object" || !("code" in error)) return "";
+  return String(error.code);
+}
+
+function isInvalidCustomerTokenError(error: unknown) {
+  return new Set([
+    "auth/argument-error",
+    "auth/id-token-expired",
+    "auth/id-token-revoked",
+    "auth/user-disabled",
+  ]).has(firebaseErrorCode(error));
+}
+
+function logIdentityConfigurationError(stage: string, error: unknown) {
+  console.error("Payment API identity verification failed", {
+    stage,
+    errorCode: firebaseErrorCode(error) || "unclassified",
+    errorName: error instanceof Error ? error.name : "unknown",
+  });
 }
 
 export function jsonResponse(

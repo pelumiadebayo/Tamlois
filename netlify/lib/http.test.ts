@@ -8,8 +8,12 @@ import {
 
 describe("Netlify payment API security", () => {
   const verifier: IdentityVerifier = {
+    projectId: () => "test-project",
     verifyIdToken: vi.fn(async (token: string) => {
-      if (token !== "valid-id-token") throw new Error("INVALID_TOKEN");
+      if (token !== "valid-id-token")
+        throw Object.assign(new Error("INVALID_TOKEN"), {
+          code: "auth/argument-error",
+        });
       return { uid: "customer-uid" };
     }),
     verifyAppCheckToken: vi.fn(async (token: string) => {
@@ -58,6 +62,20 @@ describe("Netlify payment API security", () => {
     >({ status: 401, code: "unauthenticated" });
   });
 
+  it("reports a server Firebase project mismatch instead of blaming the customer session", async () => {
+    const request = new Request("https://api.example.test/api/payments/status", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${testIdToken("website-project")}`,
+        "x-firebase-appcheck": "valid-app-check",
+      },
+    });
+    await expect(authenticateRequest(request, verifier)).rejects.toMatchObject<
+      Partial<ApiError>
+    >({ status: 503, code: "firebase-project-mismatch" });
+    expect(verifier.verifyIdToken).not.toHaveBeenCalled();
+  });
+
   it("rejects missing or invalid App Check tokens", async () => {
     const missing = new Request("https://api.example.test/api/payments/status", {
       method: "POST",
@@ -93,3 +111,10 @@ describe("Netlify payment API security", () => {
     expect(verifier.verifyAppCheckToken).toHaveBeenCalledWith("valid-app-check");
   });
 });
+
+function testIdToken(projectId: string) {
+  const payload = Buffer.from(JSON.stringify({ aud: projectId })).toString(
+    "base64url",
+  );
+  return `header.${payload}.signature`;
+}

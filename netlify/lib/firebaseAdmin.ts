@@ -70,6 +70,15 @@ export function serverAuth() {
   return getAuth(firebaseAdminApp());
 }
 
+export function firebaseAdminProjectId() {
+  const projectId = firebaseAdminApp().options.projectId?.trim();
+  if (!projectId)
+    throw new Error(
+      "FIREBASE_SERVICE_ACCOUNT_JSON does not provide a Firebase project ID.",
+    );
+  return projectId;
+}
+
 export function serverAppCheck() {
   return getAppCheck(firebaseAdminApp());
 }
