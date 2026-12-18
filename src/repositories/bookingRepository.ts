@@ -69,6 +69,7 @@ class DemoBookingRepository implements BookingRepositoryContract {
       totalDuration: totals.totalDuration,
       subtotal: totals.subtotal,
       amountDueNow: 0,
+      amountPaid: 0,
       balanceDue: totals.subtotal,
       ...input.details,
       intakeResponses: input.intakeResponses,

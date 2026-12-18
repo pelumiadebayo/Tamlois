@@ -25,6 +25,18 @@ describe("Paystack return handling", () => {
     expect(resolvePaymentReturn(result)).toEqual({ kind: "confirmed" });
   });
 
+  it("opens the owned confirmation after a successful deposit payment", () => {
+    expect(
+      resolvePaymentReturn({
+        ...result,
+        paymentStatus: "partially-paid",
+        paymentOption: "deposit_percentage",
+        expectedAmountKobo: 1_200_000,
+        amountPaidKobo: 1_200_000,
+      }),
+    ).toEqual({ kind: "confirmed" });
+  });
+
   it("keeps an abandoned or not-yet-confirmed checkout recoverable", () => {
     expect(
       resolvePaymentReturn({

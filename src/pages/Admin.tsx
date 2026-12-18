@@ -1521,7 +1521,8 @@ export function AdminBookingsPage() {
     load();
   }
   function exportCsv() {
-    const header = "reference,name,email,phone,service,date,time,status\n";
+    const header =
+      "reference,name,email,phone,service,date,time,status,payment_status,amount_paid,balance_due\n";
     const rows = items
       .map((b) =>
         [
@@ -1533,6 +1534,9 @@ export function AdminBookingsPage() {
           b.date,
           b.startTime,
           b.status,
+          b.paymentStatus,
+          b.amountPaid,
+          b.balanceDue,
         ]
           .map((value) => `"${String(value).replaceAll('"', '""')}"`)
           .join(","),
@@ -1653,8 +1657,19 @@ export function AdminBookingsPage() {
             <div>
               <p className="text-sm font-semibold">{item.serviceName}</p>
               <p className="mt-1 text-xs text-[var(--muted)]">
-                {item.date} at {item.startTime} · Payment: {item.paymentStatus}
+                {item.date} at {item.startTime} · Payment:{" "}
+                <span className="capitalize">
+                  {item.paymentStatus.replaceAll("-", " ")}
+                </span>
               </p>
+              {item.amountPaid > 0 && (
+                <p className="mt-1 text-xs font-semibold text-[var(--forest-800)]">
+                  Paid {currency(item.amountPaid)}
+                  {item.balanceDue > 0
+                    ? ` · Balance ${currency(item.balanceDue)}`
+                    : " · No balance due"}
+                </p>
+              )}
             </div>
             <div className="flex flex-wrap gap-2">
               <span className="status capitalize">{item.status}</span>

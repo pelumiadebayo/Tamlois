@@ -82,6 +82,25 @@ export function calculatePayableAmountKobo(
   );
 }
 
+export function successfulBookingPayment(
+  subtotalKobo: number,
+  amountPaidKobo: number,
+) {
+  if (
+    !Number.isSafeInteger(subtotalKobo) ||
+    subtotalKobo < 0 ||
+    !Number.isSafeInteger(amountPaidKobo) ||
+    amountPaidKobo < 0
+  )
+    throw new Error("PAYMENT_AMOUNT_INVALID");
+
+  const balanceDueKobo = Math.max(subtotalKobo - amountPaidKobo, 0);
+  return {
+    balanceDueKobo,
+    paymentStatus: balanceDueKobo > 0 ? "partially-paid" : "paid",
+  } as const;
+}
+
 export function endTime(startTime: string, durationMinutes: number) {
   const [hour = 0, minute = 0] = startTime.split(":").map(Number);
   const total = hour * 60 + minute + durationMinutes;

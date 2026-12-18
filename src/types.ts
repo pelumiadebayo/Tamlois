@@ -328,6 +328,7 @@ export interface Booking {
   totalDuration: number;
   subtotal: number;
   amountDueNow: number;
+  amountPaid: number;
   balanceDue: number;
   fullName: string;
   phone: string;

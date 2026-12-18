@@ -16,7 +16,8 @@ export function resolvePaymentReturn(
     };
   }
 
-  if (result.paymentStatus === "paid") return { kind: "confirmed" };
+  if (["paid", "partially-paid"].includes(result.paymentStatus))
+    return { kind: "confirmed" };
 
   if (
     result.paymentStatus === "processing" ||

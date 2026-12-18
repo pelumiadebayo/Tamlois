@@ -25,6 +25,7 @@ import {
   operationalUnitIds,
   paystackReference,
   salonSeatIds,
+  successfulBookingPayment,
   trichologyLockIds,
   type AuthoritativePaymentSettings,
 } from "./domain.js";
@@ -608,7 +609,7 @@ export class PaymentService {
           "The reservation no longer exists.",
         );
       const booking = bookingSnapshot.data()!;
-      if (eventSnapshot.exists || booking.paymentStatus === "paid")
+      if (eventSnapshot.exists || isSuccessfulPaymentStatus(booking))
         return paymentStatusResponse(bookingSnapshot.id, booking);
       if (
         booking.paystackReference !== verified.reference ||
@@ -728,12 +729,18 @@ export class PaymentService {
           ? "confirmed"
           : "pending-confirmation"
         : "payment-received-slot-unavailable";
+      const { balanceDueKobo, paymentStatus: successfulPaymentStatus } =
+        successfulBookingPayment(
+          safeKobo(Number(booking.subtotalKobo)),
+          verified.amountKobo,
+        );
       const nowTimestamp = FieldValue.serverTimestamp();
       transaction.update(bookingRef, {
         status: finalBookingStatus,
         bookingStatus: finalBookingStatus,
-        paymentStatus: "paid",
+        paymentStatus: successfulPaymentStatus,
         amountPaidKobo: verified.amountKobo,
+        balanceDueKobo,
         paystackTransactionId: verified.id,
         paymentChannel: sanitizeStatus(verified.channel ?? "unknown"),
         paidAt: verified.paidAt
@@ -794,8 +801,9 @@ export class PaymentService {
         ...booking,
         status: finalBookingStatus,
         bookingStatus: finalBookingStatus,
-        paymentStatus: "paid",
+        paymentStatus: successfulPaymentStatus,
         amountPaidKobo: verified.amountKobo,
+        balanceDueKobo,
         paymentChannel: sanitizeStatus(verified.channel ?? "unknown"),
         paidAt: verified.paidAt,
         verifiedAt: this.clock().toISOString(),
@@ -854,7 +862,7 @@ export class PaymentService {
       const holdExpiresAt = booking.holdExpiresAt;
       if (
         booking.status !== "awaiting-payment" ||
-        booking.paymentStatus === "paid" ||
+        isSuccessfulPaymentStatus(booking) ||
         !(holdExpiresAt instanceof Timestamp) ||
         holdExpiresAt.toMillis() > this.clock().getTime()
       )
@@ -1205,7 +1213,7 @@ function paymentStatusResponse(
     bookingId: id,
     bookingReference: String(data.bookingReference ?? data.reference ?? ""),
     bookingStatus: String(data.bookingStatus ?? data.status ?? ""),
-    paymentStatus: String(data.paymentStatus ?? "not-started"),
+    paymentStatus: resolvedPaymentStatus(data),
     expectedAmountKobo: Number(data.expectedAmountKobo ?? 0),
     amountPaidKobo: Number(data.amountPaidKobo ?? 0),
     currency: CURRENCY,
@@ -1278,6 +1286,21 @@ function sanitizeStatus(value: string) {
 
 function safeKobo(value: number) {
   return Number.isSafeInteger(value) && value >= 0 ? value : 0;
+}
+
+function resolvedPaymentStatus(data: DocumentData) {
+  const recordedStatus = String(data.paymentStatus ?? "not-started");
+  if (recordedStatus !== "paid") return recordedStatus;
+
+  const amountPaidKobo = safeKobo(Number(data.amountPaidKobo));
+  const subtotalKobo = safeKobo(Number(data.subtotalKobo));
+  return amountPaidKobo > 0 && subtotalKobo > amountPaidKobo
+    ? "partially-paid"
+    : recordedStatus;
+}
+
+function isSuccessfulPaymentStatus(data: DocumentData) {
+  return ["paid", "partially-paid"].includes(resolvedPaymentStatus(data));
 }
 
 function sanitizeAuthorization(

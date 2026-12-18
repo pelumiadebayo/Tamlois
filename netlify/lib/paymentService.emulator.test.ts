@@ -183,6 +183,39 @@ suite("Firebase payment booking transactions", () => {
     expect((await firestore.collection("paymentEvents").get()).size).toBe(1);
   });
 
+  it("records a successful percentage deposit as partially paid", async () => {
+    const gateway = new MockGateway();
+    const reservation = await paymentService(gateway).reserveAndInitialize(
+      "customer-deposit",
+      input(
+        "00000000-0000-4000-8000-000000000024",
+        "salon",
+        "deposit_percentage",
+      ),
+    );
+    gateway.verified.set(
+      reservation.paystackReference!,
+      successfulTransaction(reservation, "customer-deposit"),
+    );
+
+    const result = await paymentService(gateway).verifyAndFinalize(
+      "customer-deposit",
+      reservation.bookingId,
+      reservation.paystackReference!,
+    );
+    const booking = (
+      await firestore.doc(`bookings/${reservation.bookingId}`).get()
+    ).data();
+
+    expect(result.paymentStatus).toBe("partially-paid");
+    expect(result.amountPaidKobo).toBe(1_200_000);
+    expect(booking).toMatchObject({
+      paymentStatus: "partially-paid",
+      amountPaidKobo: 1_200_000,
+      balanceDueKobo: 1_200_000,
+    });
+  });
+
   it("confirms clinic and verified online bookings when approval is disabled", async () => {
     await firestore.doc("businessSettings/booking").update({
       "payment.approvalRequired": false,

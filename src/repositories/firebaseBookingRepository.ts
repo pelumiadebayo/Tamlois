@@ -121,6 +121,13 @@ export function bookingFromFirestore(id: string, data: DocumentData): Booking {
     typeof data.subtotalKobo === "number"
       ? data.subtotalKobo / 100
       : Number(data.subtotal ?? 0);
+  const amountPaid =
+    typeof data.amountPaidKobo === "number" ? data.amountPaidKobo / 100 : 0;
+  const paymentStatus = normalizeBookingPaymentStatus(
+    data.paymentStatus,
+    amountPaid,
+    subtotal,
+  );
   return {
     id,
     reference: String(data.reference ?? ""),
@@ -152,6 +159,7 @@ export function bookingFromFirestore(id: string, data: DocumentData): Booking {
       typeof data.expectedAmountKobo === "number"
         ? data.expectedAmountKobo / 100
         : 0,
+    amountPaid,
     balanceDue:
       typeof data.balanceDueKobo === "number"
         ? data.balanceDueKobo / 100
@@ -170,7 +178,7 @@ export function bookingFromFirestore(id: string, data: DocumentData): Booking {
     policyConsent: data.policyConsent === true,
     policyConsentRecord: data.policyConsentRecord as Booking["policyConsentRecord"],
     paymentMode: (data.paymentOption ?? data.paymentMode ?? "clinic") as Booking["paymentMode"],
-    paymentStatus: (data.paymentStatus ?? "not-required") as Booking["paymentStatus"],
+    paymentStatus,
     paymentReference:
       typeof data.paystackReference === "string"
         ? data.paystackReference
@@ -182,6 +190,17 @@ export function bookingFromFirestore(id: string, data: DocumentData): Booking {
     followUpDue: data.followUpDue === true,
     lockIds: Array.isArray(data.lockIds) ? (data.lockIds as string[]) : [],
   };
+}
+
+export function normalizeBookingPaymentStatus(
+  status: unknown,
+  amountPaid: number,
+  subtotal: number,
+): Booking["paymentStatus"] {
+  const recordedStatus = (status ?? "not-required") as Booking["paymentStatus"];
+  return recordedStatus === "paid" && amountPaid > 0 && subtotal > amountPaid
+    ? "partially-paid"
+    : recordedStatus;
 }
 
 function publicError(error: unknown) {

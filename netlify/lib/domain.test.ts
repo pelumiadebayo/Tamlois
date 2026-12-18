@@ -6,6 +6,7 @@ import {
   dayOfWeekForDate,
   nairaToKobo,
   salonSeatIds,
+  successfulBookingPayment,
   trichologyLockIds,
 } from "./domain.js";
 
@@ -52,6 +53,17 @@ describe("authoritative payment calculations", () => {
         enabledModes: ["full"],
       }),
     ).toThrow("PAYMENT_OPTION_DISABLED");
+  });
+
+  it("distinguishes a successful deposit from a fully settled booking", () => {
+    expect(successfulBookingPayment(2_400_000, 1_200_000)).toEqual({
+      paymentStatus: "partially-paid",
+      balanceDueKobo: 1_200_000,
+    });
+    expect(successfulBookingPayment(2_400_000, 2_400_000)).toEqual({
+      paymentStatus: "paid",
+      balanceDueKobo: 0,
+    });
   });
 });
 
